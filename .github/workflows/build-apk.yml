@@ -32,14 +32,33 @@ jobs:
         with:
           gradle-version: "9.3.1"
 
+      - name: Restore debug keystore
+        run: |
+          if [ ! -f "debug.keystore" ]; then
+            if [ -f "debug.keystore.base64" ]; then
+              base64 -d debug.keystore.base64 > debug.keystore
+            else
+              keytool -genkeypair -v -keystore debug.keystore -storepass android \
+                -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 \
+                -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+            fi
+          fi
+
       - name: Build Debug APK
         run: |
+          set -o pipefail
           if [ -f "./gradlew" ]; then
             chmod +x gradlew
-            ./gradlew assembleDebug --stacktrace
+            ./gradlew assembleDebug --no-daemon --stacktrace 2>&1 | tee gradle-build.log
           else
-            gradle assembleDebug --stacktrace
+            gradle assembleDebug --no-daemon --stacktrace 2>&1 | tee gradle-build.log
           fi
+        shell: bash
+
+      - name: Print failure summary
+        if: failure()
+        run: |
+          grep -nE "FAILURE:|Execution failed for task|Could not resolve|^e: |google-services\.json|validateSigningDebug|Keystore file" gradle-build.log | head -n 40 || true
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
