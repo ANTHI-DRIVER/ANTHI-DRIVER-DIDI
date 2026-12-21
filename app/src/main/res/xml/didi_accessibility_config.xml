@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    PUNTO DE CALIBRACIÓN #1: packageNames
+    Ajustar con el packageName exacto de DiDi Conductor instalado en el dispositivo
+    (verificar con adb shell dumpsys window | grep mCurrentFocus o app inspector).
+    NO incluir paquetes de inDrive aquí para mantener aislamiento total entre ambas APKs.
+-->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged|typeViewScrolled"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagReportViewIds|flagRetrieveInteractiveWindows|flagIncludeNotImportantViews"
+    android:canPerformGestures="true"
+    android:canRetrieveWindowContent="true"
+    android:description="@string/accessibility_service_description"
+    android:notificationTimeout="120"
+    android:packageNames="com.didiglobal.driver,com.sdu.didi.gsui,com.didi.global.driver" />

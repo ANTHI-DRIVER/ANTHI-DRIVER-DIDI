@@ -1,0 +1,107 @@
+package com.example.overlay
+
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+
+/**
+ * Estado global del escudo flotante ANTHI y del motor de servicio.
+ * Regla estricta: todos los cambios de expansión/colapso y activo/pausa
+ * ocurren ÚNICAMENTE por acción manual del conductor.
+ */
+data class OverlayRuntimeState(
+    val isOverlayServiceRunning: Boolean = false,
+    /** true = verde (ACTIVO), false = naranja (OCUPADO / PAUSADO) */
+    val isEngineActive: Boolean = false,
+    /** true = barra/panel desplegado, false = escudito compacto ANTHI */
+    val isPanelExpanded: Boolean = false,
+    /** true = omitir tarjetas Pon Tu Precio y evaluar solo Express */
+    val onlyExpressEnabled: Boolean = false,
+    val lastStatusNote: String = "Escudo listo en espera",
+    val isForeignScreenDetected: Boolean = false,
+    val isAccessibilityConnected: Boolean = false,
+    val lastMatchedPackage: String = "Sin eventos aún"
+)
+
+object OverlayStateBus {
+    private val _state = MutableStateFlow(OverlayRuntimeState())
+    val state: StateFlow<OverlayRuntimeState> = _state.asStateFlow()
+
+    fun setOverlayServiceRunning(running: Boolean) {
+        _state.update {
+            it.copy(
+                isOverlayServiceRunning = running,
+                // Al encender el overlay, inicia colapsado como escudito compacto
+                isPanelExpanded = if (!running) false else it.isPanelExpanded
+            )
+        }
+    }
+
+    /** Acción manual exclusiva del botón Activar / Pausar */
+    fun toggleEngineActive() {
+        _state.update {
+            val next = !it.isEngineActive
+            it.copy(
+                isEngineActive = next,
+                lastStatusNote = if (next) "ACTIVO — leyendo solicitudes DiDi" else "PAUSADO / OCUPADO"
+            )
+        }
+    }
+
+    fun setEngineActive(active: Boolean) {
+        _state.update {
+            it.copy(
+                isEngineActive = active,
+                lastStatusNote = if (active) "ACTIVO — leyendo solicitudes DiDi" else "PAUSADO / OCUPADO"
+            )
+        }
+    }
+
+    /** Acción manual exclusiva: toque corto en el escudo o botón Guardar/Minimizar */
+    fun setPanelExpanded(expanded: Boolean) {
+        _state.update { it.copy(isPanelExpanded = expanded) }
+    }
+
+    fun togglePanelExpanded() {
+        _state.update { it.copy(isPanelExpanded = !it.isPanelExpanded) }
+    }
+
+    /** Acción rápida manual: solo cambia el filtro Solo Express (no minimiza ni apaga el servicio) */
+    fun toggleOnlyExpress() {
+        _state.update {
+            val next = !it.onlyExpressEnabled
+            it.copy(
+                onlyExpressEnabled = next,
+                lastStatusNote = if (next) "Solo Express activo (omite Pon Tu Precio)" else "Solo Express desactivado"
+            )
+        }
+    }
+
+    fun setOnlyExpressEnabled(enabled: Boolean) {
+        _state.update { it.copy(onlyExpressEnabled = enabled) }
+    }
+
+    fun updateAccessibilityStatus(connected: Boolean, note: String? = null) {
+        _state.update {
+            it.copy(
+                isAccessibilityConnected = connected,
+                lastStatusNote = note ?: it.lastStatusNote
+            )
+        }
+    }
+
+    fun updateDidiTelemetry(
+        packageName: String,
+        foreignScreen: Boolean,
+        note: String
+    ) {
+        _state.update {
+            it.copy(
+                lastMatchedPackage = packageName,
+                isForeignScreenDetected = foreignScreen,
+                lastStatusNote = note
+            )
+        }
+    }
+}

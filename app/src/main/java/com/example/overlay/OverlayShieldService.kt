@@ -1,0 +1,499 @@
+package com.example.overlay
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
+import android.os.Build
+import android.os.IBinder
+import android.provider.Settings
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewConfiguration
+import android.view.WindowManager
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import com.example.MainActivity
+import com.example.R
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+
+/**
+ * Servicio real de burbuja / escudo flotante ANTHI (control estrictamente manual).
+ *
+ * Dos vistas separadas:
+ * 1) Escudito compacto ANTHI:
+ *    - Arrastrable libremente por los bordes (snap magnético izquierda/derecha).
+ *    - Toque corto despliega la barra.
+ *    - Arrastre SOLO mueve la burbuja (no abre panel ni apaga/pausa el servicio).
+ * 2) Barra/panel desplegado:
+ *    - Botón Activar / Pausar (verde = ACTIVO, naranja = OCUPADO/PAUSADO).
+ *    - Botón manual para Guardar / Minimizar.
+ */
+class OverlayShieldService : Service() {
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private lateinit var windowManager: WindowManager
+    private var compactView: View? = null
+    private var expandedView: View? = null
+    private var layoutParams: WindowManager.LayoutParams? = null
+
+    private var activeEdgeRight: Boolean = true
+    private var savedYPositionPx: Int = 360
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        createNotificationChannel()
+        startForegroundSafely(buildNotification(OverlayStateBus.state.value.isEngineActive))
+
+        if (!Settings.canDrawOverlays(this)) {
+            OverlayStateBus.setOverlayServiceRunning(false)
+            stopSelf()
+            return
+        }
+
+        OverlayStateBus.setOverlayServiceRunning(true)
+        initOverlayParams()
+        buildViews()
+        observeOverlayState()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_STOP -> {
+                OverlayStateBus.setOverlayServiceRunning(false)
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            ACTION_TOGGLE_ACTIVE -> {
+                OverlayStateBus.toggleEngineActive()
+            }
+        }
+        return START_STICKY
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        removeCurrentViews()
+        OverlayStateBus.setOverlayServiceRunning(false)
+        scope.cancel()
+    }
+
+    private fun initOverlayParams() {
+        val windowType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        } else {
+            @Suppress("DEPRECATION")
+            WindowManager.LayoutParams.TYPE_PHONE
+        }
+
+        val screenWidth = resources.displayMetrics.widthPixels
+        savedYPositionPx = (resources.displayMetrics.heightPixels * 0.28f).toInt()
+
+        layoutParams = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            windowType,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = screenWidth - dp(68)
+            y = savedYPositionPx
+        }
+    }
+
+    private fun buildViews() {
+        val touchSlop = ViewConfiguration.get(this).scaledTouchSlop
+
+        // 1. Escudito compacto ANTHI
+        val bubbleContainer = LinearLayout(this).apply {
+            gravity = Gravity.CENTER
+            val size = dp(58)
+            layoutParams = LinearLayout.LayoutParams(size, size)
+            contentDescription = getString(R.string.overlay_shield_cd)
+            elevation = dp(8).toFloat()
+            val icon = ImageView(this@OverlayShieldService).apply {
+                setImageResource(R.drawable.img_anthi_shield)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                val iconSize = dp(42)
+                layoutParams = LinearLayout.LayoutParams(iconSize, iconSize)
+                contentDescription = null
+            }
+            addView(icon)
+        }
+
+        // Control estricto de gesto: toque corto despliega; arrastre SOLO mueve
+        var downRawX = 0f
+        var downRawY = 0f
+        var startParamX = 0
+        var startParamY = 0
+        var downTimeMs = 0L
+        var movedBeyondSlop = false
+
+        bubbleContainer.setOnTouchListener { view, event ->
+            val params = layoutParams ?: return@setOnTouchListener false
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downRawX = event.rawX
+                    downRawY = event.rawY
+                    startParamX = params.x
+                    startParamY = params.y
+                    downTimeMs = System.currentTimeMillis()
+                    movedBeyondSlop = false
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = event.rawX - downRawX
+                    val dy = event.rawY - downRawY
+                    if (!movedBeyondSlop && (abs(dx) > touchSlop || abs(dy) > touchSlop)) {
+                        movedBeyondSlop = true
+                    }
+                    if (movedBeyondSlop) {
+                        val metrics = resources.displayMetrics
+                        val maxX = (metrics.widthPixels - dp(58)).coerceAtLeast(0)
+                        val maxY = (metrics.heightPixels - dp(120)).coerceAtLeast(0)
+                        params.x = (startParamX + dx.toInt()).coerceIn(0, maxX)
+                        params.y = (startParamY + dy.toInt()).coerceIn(dp(40), maxY)
+                        savedYPositionPx = params.y
+                        safeUpdateViewLayout(view, params)
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    val elapsed = System.currentTimeMillis() - downTimeMs
+                    if (!movedBeyondSlop && elapsed < TAP_MAX_DURATION_MS) {
+                        // Toque corto manual: despliega la barra/panel sin alterar el estado del servicio
+                        view.performClick()
+                        OverlayStateBus.setPanelExpanded(true)
+                    } else if (movedBeyondSlop) {
+                        // Arrastre: solo reubica con snap magnético al borde más cercano
+                        val metrics = resources.displayMetrics
+                        val center = params.x + dp(29)
+                        activeEdgeRight = center >= metrics.widthPixels / 2
+                        params.x = if (activeEdgeRight) {
+                            (metrics.widthPixels - dp(66)).coerceAtLeast(0)
+                        } else {
+                            dp(8)
+                        }
+                        safeUpdateViewLayout(view, params)
+                    }
+                    true
+                }
+                else -> false
+            }
+        }
+        compactView = bubbleContainer
+
+        // 2. Barra / panel desplegado (solo control manual: Activar/Pausar + Guardar/Minimizar)
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(8), dp(10), dp(8))
+            elevation = dp(10).toFloat()
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(24).toFloat()
+                setColor(COLOR_PANEL_BG)
+                setStroke(dp(1), COLOR_STROKE)
+            }
+
+            val shieldThumb = ImageView(this@OverlayShieldService).apply {
+                setImageResource(R.drawable.img_anthi_shield)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                layoutParams = LinearLayout.LayoutParams(dp(30), dp(30)).apply {
+                    marginEnd = dp(8)
+                }
+                contentDescription = getString(R.string.brand_anthi)
+            }
+            addView(shieldThumb)
+
+            val toggleBtn = TextView(this@OverlayShieldService).apply {
+                tag = TAG_TOGGLE_BTN
+                setTextColor(COLOR_DARK_TEXT)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                paint.isFakeBoldText = true
+                gravity = Gravity.CENTER
+                minimumWidth = dp(96)
+                minimumHeight = dp(48)
+                setPadding(dp(14), dp(8), dp(14), dp(8))
+                setOnClickListener {
+                    // Acción estrictamente manual: verde = ACTIVO, naranja = PAUSADO
+                    OverlayStateBus.toggleEngineActive()
+                }
+            }
+            addView(toggleBtn)
+
+            val expressChip = TextView(this@OverlayShieldService).apply {
+                tag = TAG_EXPRESS_CHIP
+                text = "Solo Express"
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                paint.isFakeBoldText = true
+                gravity = Gravity.CENTER
+                minimumWidth = dp(82)
+                minimumHeight = dp(48)
+                setPadding(dp(10), dp(6), dp(10), dp(6))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    marginStart = dp(6)
+                }
+                setOnClickListener {
+                    // Solo cambia onlyExpressEnabled: NO minimiza la burbuja ni apaga el servicio principal
+                    OverlayStateBus.toggleOnlyExpress()
+                }
+            }
+            addView(expressChip)
+
+            val minimizeBtn = TextView(this@OverlayShieldService).apply {
+                text = "—"
+                contentDescription = getString(R.string.overlay_minimize_cd)
+                setTextColor(Color.WHITE)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+                paint.isFakeBoldText = true
+                gravity = Gravity.CENTER
+                minimumWidth = dp(48)
+                minimumHeight = dp(48)
+                layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)).apply {
+                    marginStart = dp(6)
+                }
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(COLOR_MINIMIZE_BG)
+                }
+                setOnClickListener {
+                    // Botón manual para guardar/minimizar el panel al escudito
+                    OverlayStateBus.setPanelExpanded(false)
+                }
+            }
+            addView(minimizeBtn)
+        }
+        expandedView = panel
+    }
+
+    private fun observeOverlayState() {
+        scope.launch {
+            OverlayStateBus.state.collectLatest { runtime ->
+                updateNotification(runtime.isEngineActive)
+                applyVisualState(runtime.isEngineActive, runtime.onlyExpressEnabled)
+                swapDisplayedView(runtime.isPanelExpanded)
+            }
+        }
+    }
+
+    private fun applyVisualState(isActive: Boolean, onlyExpressEnabled: Boolean) {
+        val ringColor = if (isActive) COLOR_ACTIVE_GREEN else COLOR_PAUSED_ORANGE
+        compactView?.background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(COLOR_PANEL_BG)
+            setStroke(dp(3), ringColor)
+        }
+
+        val toggleBtn = expandedView?.findViewWithTag<TextView>(TAG_TOGGLE_BTN)
+        toggleBtn?.apply {
+            text = if (isActive) {
+                getString(R.string.overlay_toggle_active)
+            } else {
+                getString(R.string.overlay_toggle_paused)
+            }
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(18).toFloat()
+                setColor(ringColor)
+            }
+        }
+
+        val expressChip = expandedView?.findViewWithTag<TextView>(TAG_EXPRESS_CHIP)
+        expressChip?.apply {
+            setTextColor(if (onlyExpressEnabled) COLOR_DARK_TEXT else Color.WHITE)
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(16).toFloat()
+                if (onlyExpressEnabled) {
+                    setColor(COLOR_EXPRESS_CYAN)
+                    setStroke(dp(1), COLOR_EXPRESS_CYAN)
+                } else {
+                    setColor(COLOR_MINIMIZE_BG)
+                    setStroke(dp(1), COLOR_STROKE)
+                }
+            }
+        }
+    }
+
+    private fun swapDisplayedView(expanded: Boolean) {
+        val params = layoutParams ?: return
+        val target = if (expanded) expandedView else compactView
+        val other = if (expanded) compactView else expandedView
+
+        if (other?.parent != null) {
+            runCatching { windowManager.removeView(other) }
+        }
+        val metrics = resources.displayMetrics
+        params.y = savedYPositionPx.coerceIn(dp(40), (metrics.heightPixels - dp(120)).coerceAtLeast(dp(40)))
+        params.x = if (expanded) {
+            if (activeEdgeRight) (metrics.widthPixels - dp(330)).coerceAtLeast(dp(8)) else dp(8)
+        } else {
+            if (activeEdgeRight) (metrics.widthPixels - dp(66)).coerceAtLeast(dp(8)) else dp(8)
+        }
+
+        if (target != null && target.parent == null) {
+            runCatching { windowManager.addView(target, params) }
+        } else if (target != null) {
+            safeUpdateViewLayout(target, params)
+        }
+    }
+
+    private fun safeUpdateViewLayout(view: View, params: WindowManager.LayoutParams) {
+        if (view.parent != null) {
+            runCatching { windowManager.updateViewLayout(view, params) }
+        }
+    }
+
+    private fun removeCurrentViews() {
+        compactView?.let { if (it.parent != null) runCatching { windowManager.removeView(it) } }
+        expandedView?.let { if (it.parent != null) runCatching { windowManager.removeView(it) } }
+    }
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val manager = getSystemService(NotificationManager::class.java)
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                getString(R.string.overlay_channel_name),
+                NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                description = getString(R.string.overlay_channel_description)
+            }
+            manager.createNotificationChannel(channel)
+        }
+    }
+
+    private fun buildNotification(isActive: Boolean): Notification {
+        val openIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        val openPending = PendingIntent.getActivity(
+            this,
+            0,
+            openIntent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+
+        val toggleIntent = Intent(this, OverlayShieldService::class.java).apply {
+            action = ACTION_TOGGLE_ACTIVE
+        }
+        val togglePending = PendingIntent.getService(
+            this,
+            1,
+            toggleIntent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+
+        val statusText = if (isActive) {
+            getString(R.string.overlay_notif_active)
+        } else {
+            getString(R.string.overlay_notif_paused)
+        }
+
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(this, CHANNEL_ID)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+        }
+
+        return builder
+            .setContentTitle(getString(R.string.overlay_notif_title))
+            .setContentText(statusText)
+            .setSmallIcon(R.drawable.img_anthi_shield)
+            .setContentIntent(openPending)
+            .setOngoing(true)
+            .addAction(
+                Notification.Action.Builder(
+                    null,
+                    if (isActive) "Pausar" else "Activar",
+                    togglePending
+                ).build()
+            )
+            .build()
+    }
+
+    private fun updateNotification(isActive: Boolean) {
+        val manager = getSystemService(NotificationManager::class.java)
+        manager.notify(NOTIFICATION_ID, buildNotification(isActive))
+    }
+
+    private fun startForegroundSafely(notification: Notification) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            startForeground(
+                NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            )
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+    }
+
+    private fun dp(value: Int): Int {
+        return TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP,
+            value.toFloat(),
+            resources.displayMetrics
+        ).toInt()
+    }
+
+    companion object {
+        const val ACTION_STOP = "com.anthi.driver.didi.OVERLAY_STOP"
+        const val ACTION_TOGGLE_ACTIVE = "com.anthi.driver.didi.OVERLAY_TOGGLE_ACTIVE"
+        private const val CHANNEL_ID = "anthi_didi_overlay_channel"
+        private const val NOTIFICATION_ID = 2047
+        private const val TAG_TOGGLE_BTN = "toggle_btn"
+        private const val TAG_EXPRESS_CHIP = "express_chip"
+        private const val TAP_MAX_DURATION_MS = 400L
+
+        private val COLOR_PANEL_BG = Color.parseColor("#EE131B26")
+        private val COLOR_STROKE = Color.parseColor("#FF283548")
+        private val COLOR_MINIMIZE_BG = Color.parseColor("#FF283548")
+        private val COLOR_ACTIVE_GREEN = Color.parseColor("#FF00E676")
+        private val COLOR_PAUSED_ORANGE = Color.parseColor("#FFFF9100")
+        private val COLOR_EXPRESS_CYAN = Color.parseColor("#FF00D4FF")
+        private val COLOR_DARK_TEXT = Color.parseColor("#FF0B1017")
+
+        fun start(context: Context) {
+            val intent = Intent(context, OverlayShieldService::class.java)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                context.startForegroundService(intent)
+            } else {
+                context.startService(intent)
+            }
+        }
+
+        fun stop(context: Context) {
+            val intent = Intent(context, OverlayShieldService::class.java).apply {
+                action = ACTION_STOP
+            }
+            context.startService(intent)
+        }
+    }
+}

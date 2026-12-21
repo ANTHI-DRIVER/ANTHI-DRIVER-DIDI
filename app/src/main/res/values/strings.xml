@@ -1,0 +1,28 @@
+<resources>
+    <string name="app_name">ANTHI DRIVER - DiDi</string>
+    <string name="brand_anthi">ANTHI</string>
+    <string name="brand_anthi_origin">Andrés + Thiago</string>
+    <string name="brand_edition">DiDi Edition</string>
+
+    <string name="accessibility_service_label">ANTHI DRIVER - DiDi</string>
+    <string name="accessibility_service_description">Lector aislado para tarjetas de viaje en DiDi Conductor. Aplica reglas locales de distancia, paradas y zonas prioritarias. No interfiere con la versión inDrive.</string>
+
+    <string name="overlay_channel_name">Escudo Flotante ANTHI</string>
+    <string name="overlay_channel_description">Mantiene visible el escudo manual ANTHI DRIVER - DiDi mientras conduces.</string>
+    <string name="overlay_notif_title">ANTHI DRIVER - DiDi</string>
+    <string name="overlay_notif_active">Escudo ACTIVO (verde)</string>
+    <string name="overlay_notif_paused">Escudo PAUSADO / OCUPADO (naranja)</string>
+    <string name="overlay_toggle_active">ACTIVO</string>
+    <string name="overlay_toggle_paused">PAUSADO</string>
+    <string name="overlay_minimize_cd">Guardar escudo flotante</string>
+    <string name="overlay_shield_cd">Escudo ANTHI — toque corto para desplegar o arrastra para mover</string>
+
+    <string name="nav_control">Control</string>
+    <string name="nav_rules">Reglas</string>
+    <string name="nav_zones">Zonas</string>
+    <string name="nav_didi">DiDi</string>
+
+    <string name="firebase_pending_notice">Modo local activo: la sincronización con Firebase (ouro-indriver / activation_codes) requiere habilitar Firebase o añadir google-services.json.</string>
+    <string name="action_save">Guardar</string>
+    <string name="action_test">Probar regla</string>
+</resources>
