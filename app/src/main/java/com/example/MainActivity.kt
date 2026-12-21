@@ -215,6 +215,7 @@ private fun AnthiDriverApp(
                                 onToggleEngineActive = viewModel::toggleEngineActiveManual,
                                 onToggleOnlyExpress = viewModel::toggleOnlyExpress,
                                 onSetPanelExpanded = viewModel::setPanelExpandedManual,
+                                onOpenSettings = { viewModel.selectTab(MainTab.DIDI) },
                                 onLogout = viewModel::logout
                             )
                             MainTab.RULES -> RulesScreen(

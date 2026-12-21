@@ -271,21 +271,47 @@ class OverlayShieldService : Service() {
             }
             addView(expressChip)
 
+            val settingsBtn = TextView(this@OverlayShieldService).apply {
+                text = "⚙"
+                contentDescription = "Abrir ajustes"
+                setTextColor(COLOR_TEXT_LIGHT)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+                gravity = Gravity.CENTER
+                minimumWidth = dp(48)
+                minimumHeight = dp(48)
+                layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)).apply {
+                    marginStart = dp(4)
+                }
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(COLOR_MINIMIZE_BG)
+                    setStroke(dp(1), COLOR_STROKE)
+                }
+                setOnClickListener {
+                    val launchIntent = Intent(this@OverlayShieldService, MainActivity::class.java).apply {
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    }
+                    runCatching { startActivity(launchIntent) }
+                }
+            }
+            addView(settingsBtn)
+
             val minimizeBtn = TextView(this@OverlayShieldService).apply {
-                text = "—"
+                text = "-"
                 contentDescription = getString(R.string.overlay_minimize_cd)
                 setTextColor(Color.WHITE)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
                 paint.isFakeBoldText = true
                 gravity = Gravity.CENTER
                 minimumWidth = dp(48)
                 minimumHeight = dp(48)
                 layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)).apply {
-                    marginStart = dp(6)
+                    marginStart = dp(4)
                 }
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
                     setColor(COLOR_MINIMIZE_BG)
+                    setStroke(dp(1), COLOR_STROKE)
                 }
                 setOnClickListener {
                     // Botón manual para guardar/minimizar el panel al escudito
@@ -308,36 +334,38 @@ class OverlayShieldService : Service() {
     }
 
     private fun applyVisualState(isActive: Boolean, onlyExpressEnabled: Boolean) {
-        val ringColor = if (isActive) COLOR_ACTIVE_GREEN else COLOR_PAUSED_ORANGE
+        val ringColor = if (isActive) COLOR_ACTIVE_ORANGE else COLOR_PAUSED_STROKE
+        val toggleBg = if (isActive) COLOR_ACTIVE_ORANGE else COLOR_MINIMIZE_BG
+        val toggleTextColor = if (isActive) COLOR_DARK_TEXT else COLOR_HIGHLIGHT_ORANGE
         compactView?.background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             setColor(COLOR_PANEL_BG)
-            setStroke(dp(3), ringColor)
+            setStroke(dp(3), if (isActive) COLOR_ACTIVE_ORANGE else COLOR_HIGHLIGHT_ORANGE)
         }
 
         val toggleBtn = expandedView?.findViewWithTag<TextView>(TAG_TOGGLE_BTN)
         toggleBtn?.apply {
-            text = if (isActive) {
-                getString(R.string.overlay_toggle_active)
-            } else {
-                getString(R.string.overlay_toggle_paused)
-            }
+            text = if (isActive) "Activo" else "Activar"
+            setTextColor(toggleTextColor)
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = dp(18).toFloat()
-                setColor(ringColor)
+                setColor(toggleBg)
+                if (!isActive) {
+                    setStroke(dp(1), ringColor)
+                }
             }
         }
 
         val expressChip = expandedView?.findViewWithTag<TextView>(TAG_EXPRESS_CHIP)
         expressChip?.apply {
-            setTextColor(if (onlyExpressEnabled) COLOR_DARK_TEXT else Color.WHITE)
+            setTextColor(if (onlyExpressEnabled) COLOR_DARK_TEXT else COLOR_TEXT_LIGHT)
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = dp(16).toFloat()
                 if (onlyExpressEnabled) {
-                    setColor(COLOR_EXPRESS_CYAN)
-                    setStroke(dp(1), COLOR_EXPRESS_CYAN)
+                    setColor(COLOR_HIGHLIGHT_ORANGE)
+                    setStroke(dp(1), COLOR_HIGHLIGHT_ORANGE)
                 } else {
                     setColor(COLOR_MINIMIZE_BG)
                     setStroke(dp(1), COLOR_STROKE)
@@ -357,7 +385,7 @@ class OverlayShieldService : Service() {
         val metrics = resources.displayMetrics
         params.y = savedYPositionPx.coerceIn(dp(40), (metrics.heightPixels - dp(120)).coerceAtLeast(dp(40)))
         params.x = if (expanded) {
-            if (activeEdgeRight) (metrics.widthPixels - dp(330)).coerceAtLeast(dp(8)) else dp(8)
+            if (activeEdgeRight) (metrics.widthPixels - dp(364)).coerceAtLeast(dp(8)) else dp(8)
         } else {
             if (activeEdgeRight) (metrics.widthPixels - dp(66)).coerceAtLeast(dp(8)) else dp(8)
         }
@@ -480,13 +508,14 @@ class OverlayShieldService : Service() {
         private const val TAG_EXPRESS_CHIP = "express_chip"
         private const val TAP_MAX_DURATION_MS = 400L
 
-        private val COLOR_PANEL_BG = Color.parseColor("#F2171A21")
-        private val COLOR_STROKE = Color.parseColor("#FF2E3442")
-        private val COLOR_MINIMIZE_BG = Color.parseColor("#FF20242E")
-        private val COLOR_ACTIVE_GREEN = Color.parseColor("#FF00E676")
-        private val COLOR_PAUSED_ORANGE = Color.parseColor("#FFFF6B00")
-        private val COLOR_EXPRESS_CYAN = Color.parseColor("#FFFF7A00")
-        private val COLOR_DARK_TEXT = Color.parseColor("#FF0F1115")
+        private val COLOR_PANEL_BG = Color.parseColor("#F2171A22")
+        private val COLOR_STROKE = Color.parseColor("#FF2A2F3D")
+        private val COLOR_MINIMIZE_BG = Color.parseColor("#FF1E222D")
+        private val COLOR_ACTIVE_ORANGE = Color.parseColor("#FFFF6B00")
+        private val COLOR_HIGHLIGHT_ORANGE = Color.parseColor("#FFFF8C3B")
+        private val COLOR_PAUSED_STROKE = Color.parseColor("#FFFF8C3B")
+        private val COLOR_TEXT_LIGHT = Color.parseColor("#FFF5F7FA")
+        private val COLOR_DARK_TEXT = Color.parseColor("#FF0E1015")
 
         fun start(context: Context) {
             val intent = Intent(context, OverlayShieldService::class.java)
