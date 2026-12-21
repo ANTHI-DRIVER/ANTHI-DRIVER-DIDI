@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -32,6 +34,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AccessibilityNew
 import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CloseFullscreen
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.PauseCircle
@@ -45,10 +48,14 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -60,13 +67,19 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.R
+import com.example.didi.DidiAccessibilityService
 import com.example.license.ActivationLicenseRecord
 import com.example.license.SharedBackendContract
 import com.example.overlay.OverlayRuntimeState
 import com.example.overlay.OverlayShieldService
+import com.example.overlay.OverlayStateBus
 import com.example.rules.DistanceNormalizer
 import com.example.rules.RuleConfig
 import com.example.ui.components.AnthiCard
@@ -74,12 +87,15 @@ import com.example.ui.components.MonoMetricChip
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.StatusPill
 import com.example.ui.theme.AnthiCyan
+import com.example.ui.theme.AnthiDidiOrange
+import com.example.ui.theme.AnthiDidiOrangeBright
+import com.example.ui.theme.AnthiDidiOrangeContainer
 import com.example.ui.theme.AnthiEmerald
 import com.example.ui.theme.AnthiGold
 import com.example.ui.theme.AnthiObsidian
-import com.example.ui.theme.AnthiOrange
 import com.example.ui.theme.AnthiSlateElevated
 import com.example.ui.theme.AnthiSlateStroke
+import com.example.ui.theme.AnthiTextPrimary
 import com.example.ui.theme.AnthiTextSecondary
 import kotlin.math.roundToInt
 
@@ -97,43 +113,111 @@ fun ControlScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val canDrawOverlay = remember(overlayState.isOverlayServiceRunning) {
-        Settings.canDrawOverlays(context)
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    var canDrawOverlay by remember {
+        mutableStateOf(Settings.canDrawOverlays(context))
+    }
+    var isAccessibilityEnabled by remember {
+        mutableStateOf(isDidiAccessibilityEnabled(context))
     }
 
-    val statusColor by animateColorAsState(
-        targetValue = if (overlayState.isEngineActive) AnthiEmerald else AnthiOrange,
-        label = "status_color"
+    DisposableEffect(lifecycleOwner, context) {
+        val refreshStatuses = {
+            val overlayGranted = Settings.canDrawOverlays(context)
+            val accessibilityEnabled = isDidiAccessibilityEnabled(context)
+            canDrawOverlay = overlayGranted
+            isAccessibilityEnabled = accessibilityEnabled
+            if (OverlayStateBus.state.value.isAccessibilityConnected != accessibilityEnabled) {
+                OverlayStateBus.updateAccessibilityStatus(
+                    connected = accessibilityEnabled,
+                    note = if (accessibilityEnabled) {
+                        "Accesibilidad DiDi conectada"
+                    } else {
+                        "Accesibilidad DiDi pendiente de activar"
+                    }
+                )
+            }
+        }
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                refreshStatuses()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        refreshStatuses()
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    val isAccessibilityActive = overlayState.isAccessibilityConnected || isAccessibilityEnabled
+    val serviceAccent by animateColorAsState(
+        targetValue = if (overlayState.isEngineActive) AnthiDidiOrange else AnthiTextSecondary,
+        label = "service_accent"
+    )
+    val serviceBorderColor by animateColorAsState(
+        targetValue = if (overlayState.isEngineActive) AnthiDidiOrange.copy(alpha = 0.72f) else AnthiSlateStroke,
+        label = "service_border"
     )
 
     Column(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Active Account Strip
+        // Header: ANTHI DRIVER • DiDi
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Image(
-                    painter = painterResource(id = R.drawable.img_anthi_shield),
-                    contentDescription = "Escudo ANTHI",
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                )
-                Spacer(modifier = Modifier.width(10.dp))
-                Column {
-                    Text(
-                        text = "ANTHI DRIVER - DiDi",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = AnthiGold
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = AnthiDidiOrangeContainer,
+                    border = BorderStroke(1.dp, AnthiDidiOrange.copy(alpha = 0.45f)),
+                    modifier = Modifier.size(44.dp)
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.img_anthi_shield),
+                        contentDescription = "Escudo ANTHI",
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(3.dp)
+                            .clip(RoundedCornerShape(11.dp))
                     )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "ANTHI DRIVER",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = AnthiTextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "•",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = AnthiDidiOrange
+                        )
+                        Text(
+                            text = "DiDi",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = AnthiDidiOrangeBright,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                     Text(
                         text = activeRecord?.phoneE164?.ifBlank { "Sin celular" } ?: "Sesión local",
                         style = MaterialTheme.typography.labelSmall,
@@ -153,28 +237,67 @@ fun ControlScreen(
             }
         }
 
-        // Main Manual Control Card (Verde = ACTIVO, Naranja = PAUSADO/OCUPADO)
-        AnthiCard(borderColor = statusColor.copy(alpha = 0.55f)) {
+        // Compact Status Summary Strip
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            CompactStatusChip(
+                label = "Servicio",
+                value = if (overlayState.isEngineActive) "ACTIVO" else "PAUSADO",
+                accent = if (overlayState.isEngineActive) AnthiDidiOrangeBright else AnthiTextSecondary,
+                modifier = Modifier.weight(1f)
+            )
+            CompactStatusChip(
+                label = "Burbuja",
+                value = if (overlayState.isOverlayServiceRunning) "VISIBLE" else if (canDrawOverlay) "LISTA" else "PERMISO",
+                accent = when {
+                    overlayState.isOverlayServiceRunning -> AnthiEmerald
+                    canDrawOverlay -> AnthiDidiOrangeBright
+                    else -> AnthiGold
+                },
+                modifier = Modifier.weight(1f)
+            )
+            CompactStatusChip(
+                label = "Accesib.",
+                value = if (isAccessibilityActive) "OK" else "PEND.",
+                accent = if (isAccessibilityActive) AnthiEmerald else AnthiDidiOrangeBright,
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        // Card 1: Servicio Principal
+        AnthiCard(borderColor = serviceBorderColor) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
                     Text(
-                        text = if (overlayState.isEngineActive) "SERVICIO ACTIVO" else "PAUSADO / OCUPADO",
+                        text = "Servicio",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = AnthiTextSecondary
+                    )
+                    Text(
+                        text = if (overlayState.isEngineActive) "ACTIVO" else "PAUSADO",
                         style = MaterialTheme.typography.headlineSmall,
-                        color = statusColor
+                        color = if (overlayState.isEngineActive) AnthiDidiOrangeBright else AnthiTextPrimary
                     )
                     Text(
                         text = overlayState.lastStatusNote,
                         style = MaterialTheme.typography.bodySmall,
-                        color = AnthiTextSecondary
+                        color = AnthiTextSecondary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 StatusPill(
-                    label = if (overlayState.isEngineActive) "VERDE" else "NARANJA",
-                    accentColor = statusColor
+                    label = if (overlayState.isEngineActive) "EN LÍNEA" else "EN ESPERA",
+                    accentColor = serviceAccent
                 )
             }
 
@@ -182,35 +305,105 @@ fun ControlScreen(
                 onClick = onToggleEngineActive,
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = statusColor,
-                    contentColor = AnthiObsidian
+                    containerColor = if (overlayState.isEngineActive) AnthiSlateElevated else AnthiDidiOrange,
+                    contentColor = if (overlayState.isEngineActive) AnthiDidiOrangeBright else AnthiObsidian
                 ),
+                border = if (overlayState.isEngineActive) {
+                    BorderStroke(1.dp, AnthiDidiOrange.copy(alpha = 0.65f))
+                } else {
+                    null
+                },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(54.dp)
+                    .height(50.dp)
                     .testTag("manual_engine_toggle_button")
             ) {
                 Icon(
                     imageVector = if (overlayState.isEngineActive) Icons.Default.PauseCircle else Icons.Default.PlayCircle,
                     contentDescription = null,
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(20.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = if (overlayState.isEngineActive) "Pausar Servicio (Naranja)" else "Activar Servicio (Verde)",
-                    style = MaterialTheme.typography.labelLarge
+                    text = if (overlayState.isEngineActive) "Pausar Servicio" else "Activar Servicio",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold
                 )
             }
 
-            // Quick Rule Snapshot Strip
+            // Solo Express Manual Quick Toggle
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = if (overlayState.onlyExpressEnabled) {
+                    AnthiDidiOrangeContainer
+                } else {
+                    AnthiSlateElevated
+                },
+                border = BorderStroke(
+                    1.dp,
+                    if (overlayState.onlyExpressEnabled) {
+                        AnthiDidiOrange.copy(alpha = 0.65f)
+                    } else {
+                        AnthiSlateStroke
+                    }
+                ),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Bolt,
+                            contentDescription = null,
+                            tint = if (overlayState.onlyExpressEnabled) AnthiDidiOrangeBright else AnthiTextSecondary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Column {
+                            Text(
+                                text = "Solo Express",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = AnthiTextPrimary
+                            )
+                            Text(
+                                text = "Omite tarjetas Pon Tu Precio",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = AnthiTextSecondary
+                            )
+                        }
+                    }
+                    Switch(
+                        checked = overlayState.onlyExpressEnabled,
+                        onCheckedChange = { onToggleOnlyExpress() },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = AnthiObsidian,
+                            checkedTrackColor = AnthiDidiOrange,
+                            uncheckedThumbColor = AnthiTextSecondary,
+                            uncheckedTrackColor = AnthiObsidian,
+                            uncheckedBorderColor = AnthiSlateStroke
+                        ),
+                        modifier = Modifier.testTag("control_only_express_switch")
+                    )
+                }
+            }
+
+            // Compact Rule Snapshot Strip
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 MonoMetricChip(
-                    label = "Recogida máx",
+                    label = "Recogida",
                     value = DistanceNormalizer.formatMeters(ruleConfig.maxPickupMeters),
-                    accent = AnthiEmerald,
+                    accent = AnthiDidiOrangeBright,
                     modifier = Modifier.weight(1f)
                 )
                 MonoMetricChip(
@@ -220,42 +413,52 @@ fun ControlScreen(
                     modifier = Modifier.weight(1f)
                 )
                 MonoMetricChip(
-                    label = "Bloqueadas",
+                    label = "Bloq.",
                     value = "${ruleConfig.blockedZones.size}",
-                    accent = AnthiOrange,
+                    accent = AnthiGold,
                     modifier = Modifier.weight(1f)
                 )
             }
         }
 
-        // Interactive Floating Shield Manual Preview Sandbox
-        AnthiCard {
-            SectionHeader(
-                title = "Vista previa: Escudo flotante ANTHI",
-                subtitle = "Arrastra el escudito para moverlo sin abrirlo. Toque corto despliega la barra.",
-                icon = Icons.Default.Shield,
-                accent = AnthiGold
-            )
-
-            FloatingShieldPreviewSandbox(
-                isActive = overlayState.isEngineActive,
-                isExpanded = overlayState.isPanelExpanded,
-                onlyExpressEnabled = overlayState.onlyExpressEnabled,
-                onToggleActive = onToggleEngineActive,
-                onToggleOnlyExpress = onToggleOnlyExpress,
-                onExpand = { onSetPanelExpanded(true) },
-                onCollapse = { onSetPanelExpanded(false) }
-            )
-        }
-
-        // Real System Overlay Control Card
-        AnthiCard {
-            SectionHeader(
-                title = "Burbuja flotante real (Overlay)",
-                subtitle = "Permiso SYSTEM_ALERT_WINDOW para mostrar sobre DiDi",
-                icon = Icons.Default.Layers,
-                accent = if (overlayState.isOverlayServiceRunning) AnthiEmerald else AnthiOrange
-            )
+        // Card 2: Burbuja flotante (Overlay)
+        AnthiCard(
+            borderColor = if (overlayState.isOverlayServiceRunning) {
+                AnthiEmerald.copy(alpha = 0.45f)
+            } else {
+                AnthiSlateStroke
+            }
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Layers,
+                        contentDescription = null,
+                        tint = if (overlayState.isOverlayServiceRunning) AnthiEmerald else AnthiDidiOrangeBright,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Column {
+                        Text(
+                            text = "Burbuja flotante",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = AnthiTextPrimary
+                        )
+                        Text(
+                            text = "Permiso para mostrar sobre DiDi",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = AnthiTextSecondary
+                        )
+                    }
+                }
+            }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -263,7 +466,7 @@ fun ControlScreen(
             ) {
                 StatusPill(
                     label = if (canDrawOverlay) "Permiso OK" else "Permiso pendiente",
-                    accentColor = if (canDrawOverlay) AnthiEmerald else AnthiOrange
+                    accentColor = if (canDrawOverlay) AnthiEmerald else AnthiDidiOrangeBright
                 )
                 StatusPill(
                     label = if (overlayState.isOverlayServiceRunning) "Overlay activo" else "Overlay detenido",
@@ -278,6 +481,13 @@ fun ControlScreen(
                 OutlinedButton(
                     onClick = { openOverlayPermissionSettings(context) },
                     shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(
+                        1.dp,
+                        if (canDrawOverlay) AnthiSlateStroke else AnthiDidiOrange.copy(alpha = 0.7f)
+                    ),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = if (canDrawOverlay) AnthiTextPrimary else AnthiDidiOrangeBright
+                    ),
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
@@ -287,18 +497,25 @@ fun ControlScreen(
                 }
                 Button(
                     onClick = {
+                        val grantedNow = Settings.canDrawOverlays(context)
+                        canDrawOverlay = grantedNow
                         if (overlayState.isOverlayServiceRunning) {
                             OverlayShieldService.stop(context)
-                        } else if (Settings.canDrawOverlays(context)) {
+                        } else if (grantedNow) {
                             OverlayShieldService.start(context)
                         } else {
                             openOverlayPermissionSettings(context)
                         }
                     },
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (overlayState.isOverlayServiceRunning) AnthiOrange else AnthiEmerald,
-                        contentColor = AnthiObsidian
+                        containerColor = if (overlayState.isOverlayServiceRunning) AnthiSlateElevated else AnthiDidiOrange,
+                        contentColor = if (overlayState.isOverlayServiceRunning) AnthiDidiOrangeBright else AnthiObsidian
                     ),
+                    border = if (overlayState.isOverlayServiceRunning) {
+                        BorderStroke(1.dp, AnthiDidiOrange.copy(alpha = 0.65f))
+                    } else {
+                        null
+                    },
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .weight(1f)
@@ -309,39 +526,95 @@ fun ControlScreen(
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = if (overlayState.isOverlayServiceRunning) "Ocultar" else "Mostrar",
-                        style = MaterialTheme.typography.labelLarge
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
                     )
                 }
             }
         }
 
-        // Accessibility Service Shortcut Card
-        AnthiCard {
-            SectionHeader(
-                title = "Servicio de Accesibilidad DiDi",
-                subtitle = "Aislado de inDrive · listo para calibrar IDs de DiDi",
-                icon = Icons.Default.AccessibilityNew,
-                accent = if (overlayState.isAccessibilityConnected) AnthiEmerald else AnthiCyan
-            )
-            StatusPill(
-                label = if (overlayState.isAccessibilityConnected) "CONECTADO" else "DESCONECTADO",
-                accentColor = if (overlayState.isAccessibilityConnected) AnthiEmerald else AnthiOrange
-            )
-            OutlinedButton(
-                onClick = {
-                    val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
-                        flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        // Card 3: Accesibilidad
+        AnthiCard(
+            borderColor = if (isAccessibilityActive) {
+                AnthiEmerald.copy(alpha = 0.45f)
+            } else {
+                AnthiSlateStroke
+            }
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.AccessibilityNew,
+                        contentDescription = null,
+                        tint = if (isAccessibilityActive) AnthiEmerald else AnthiDidiOrangeBright,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Column {
+                        Text(
+                            text = "Accesibilidad",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = AnthiTextPrimary
+                        )
+                        Text(
+                            text = "Servicio exclusivo de com.anthi.driver.didi",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = AnthiTextSecondary
+                        )
                     }
-                    runCatching { context.startActivity(intent) }
-                },
+                }
+                StatusPill(
+                    label = if (isAccessibilityActive) "CONECTADO" else "PENDIENTE",
+                    accentColor = if (isAccessibilityActive) AnthiEmerald else AnthiDidiOrangeBright
+                )
+            }
+            OutlinedButton(
+                onClick = { openAccessibilitySettings(context) },
                 shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(
+                    1.dp,
+                    if (isAccessibilityActive) AnthiSlateStroke else AnthiDidiOrange.copy(alpha = 0.7f)
+                ),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    contentColor = if (isAccessibilityActive) AnthiTextPrimary else AnthiDidiOrangeBright
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp)
                     .testTag("open_accessibility_settings_button")
             ) {
-                Text("Abrir ajustes de accesibilidad", style = MaterialTheme.typography.labelLarge)
+                Text(
+                    text = if (isAccessibilityActive) "Administrar accesibilidad" else "Abrir ajustes de accesibilidad",
+                    style = MaterialTheme.typography.labelLarge
+                )
             }
+        }
+
+        // Interactive Floating Shield Manual Preview Sandbox
+        AnthiCard {
+            SectionHeader(
+                title = "Escudo flotante ANTHI",
+                subtitle = "Repliegue y despliegue manual. Arrastra para mover; toque corto abre la barra.",
+                icon = Icons.Default.Shield,
+                accent = AnthiDidiOrangeBright
+            )
+
+            FloatingShieldPreviewSandbox(
+                isActive = overlayState.isEngineActive,
+                isExpanded = overlayState.isPanelExpanded,
+                onlyExpressEnabled = overlayState.onlyExpressEnabled,
+                onToggleActive = onToggleEngineActive,
+                onToggleOnlyExpress = onToggleOnlyExpress,
+                onExpand = { onSetPanelExpanded(true) },
+                onCollapse = { onSetPanelExpanded(false) }
+            )
         }
 
         // Admin Panel (preserved for andrezmelo13@gmail.com)
@@ -376,7 +649,7 @@ fun ControlScreen(
                                 Text(
                                     text = "${rec.code} · ${rec.edition.uppercase()}",
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = AnthiEmerald
+                                    color = AnthiDidiOrangeBright
                                 )
                                 Text(
                                     text = "${rec.phoneE164} · ${rec.email}",
@@ -395,6 +668,51 @@ fun ControlScreen(
 }
 
 @Composable
+private fun CompactStatusChip(
+    label: String,
+    value: String,
+    accent: androidx.compose.ui.graphics.Color,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        color = AnthiSlateElevated,
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.35f))
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = AnthiTextSecondary,
+                maxLines = 1
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(accent)
+                )
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = accent,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun FloatingShieldPreviewSandbox(
     isActive: Boolean,
     isExpanded: Boolean,
@@ -404,13 +722,13 @@ private fun FloatingShieldPreviewSandbox(
     onExpand: () -> Unit,
     onCollapse: () -> Unit
 ) {
-    val ringColor = if (isActive) AnthiEmerald else AnthiOrange
+    val ringColor = if (isActive) AnthiEmerald else AnthiDidiOrange
     val density = LocalDensity.current
 
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
-            .height(148.dp)
+            .height(142.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(AnthiObsidian)
             .border(1.dp, AnthiSlateStroke, RoundedCornerShape(16.dp))
@@ -424,7 +742,7 @@ private fun FloatingShieldPreviewSandbox(
         var offsetY by remember { mutableFloatStateOf((maxHeightPx - bubbleSizePx) / 2f) }
 
         Text(
-            text = if (isExpanded) "Barra desplegada (control manual)" else "Escudito compacto (arrastrable)",
+            text = if (isExpanded) "Barra desplegada (control manual)" else "Escudo compacto (arrastrable)",
             style = MaterialTheme.typography.labelSmall,
             color = AnthiTextSecondary,
             modifier = Modifier.align(Alignment.TopStart)
@@ -446,7 +764,6 @@ private fun FloatingShieldPreviewSandbox(
                     .pointerInput(maxWidthPx, maxHeightPx) {
                         detectDragGestures(
                             onDragEnd = {
-                                // Snap magnético al borde izquierdo o derecho sin abrir panel ni cambiar estado
                                 val center = offsetX + bubbleSizePx / 2f
                                 offsetX = if (center >= maxWidthPx / 2f) {
                                     (maxWidthPx - bubbleSizePx).coerceAtLeast(0f)
@@ -484,14 +801,14 @@ private fun FloatingShieldPreviewSandbox(
                 shadowElevation = 6.dp
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Image(
                         painter = painterResource(id = R.drawable.img_anthi_shield),
                         contentDescription = null,
-                        modifier = Modifier.size(30.dp)
+                        modifier = Modifier.size(28.dp)
                     )
                     Button(
                         onClick = onToggleActive,
@@ -499,7 +816,8 @@ private fun FloatingShieldPreviewSandbox(
                             containerColor = ringColor,
                             contentColor = AnthiObsidian
                         ),
-                        shape = RoundedCornerShape(18.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                        shape = RoundedCornerShape(16.dp),
                         modifier = Modifier
                             .height(48.dp)
                             .testTag("preview_bar_toggle_button")
@@ -513,8 +831,11 @@ private fun FloatingShieldPreviewSandbox(
                     Surface(
                         onClick = onToggleOnlyExpress,
                         shape = RoundedCornerShape(16.dp),
-                        color = if (onlyExpressEnabled) AnthiCyan else AnthiObsidian,
-                        border = BorderStroke(1.dp, if (onlyExpressEnabled) AnthiCyan else AnthiSlateStroke),
+                        color = if (onlyExpressEnabled) AnthiDidiOrangeBright else AnthiObsidian,
+                        border = BorderStroke(
+                            1.dp,
+                            if (onlyExpressEnabled) AnthiDidiOrangeBright else AnthiSlateStroke
+                        ),
                         modifier = Modifier
                             .height(48.dp)
                             .testTag("preview_bar_only_express_chip")
@@ -527,7 +848,7 @@ private fun FloatingShieldPreviewSandbox(
                                 text = "Solo Express",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = if (onlyExpressEnabled) AnthiObsidian else MaterialTheme.colorScheme.onSurface
+                                color = if (onlyExpressEnabled) AnthiObsidian else AnthiTextPrimary
                             )
                         }
                     }
@@ -538,7 +859,7 @@ private fun FloatingShieldPreviewSandbox(
                         Icon(
                             imageVector = Icons.Default.CloseFullscreen,
                             contentDescription = "Guardar/Minimizar barra flotante",
-                            tint = MaterialTheme.colorScheme.onSurface
+                            tint = AnthiTextPrimary
                         )
                     }
                 }
@@ -547,12 +868,50 @@ private fun FloatingShieldPreviewSandbox(
     }
 }
 
+internal fun isDidiAccessibilityEnabled(context: Context): Boolean {
+    val enabledServices = Settings.Secure.getString(
+        context.contentResolver,
+        Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+    ) ?: return false
+
+    val targetClass = DidiAccessibilityService::class.java.name
+    val targetPackage = context.packageName
+    return enabledServices
+        .split(':')
+        .mapNotNull { ComponentName.unflattenFromString(it.trim()) }
+        .any { component ->
+            component.packageName == targetPackage &&
+                (component.className == targetClass ||
+                    component.className.endsWith(".DidiAccessibilityService"))
+        }
+}
+
 private fun openOverlayPermissionSettings(context: Context) {
-    val intent = Intent(
+    val directIntent = Intent(
         Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
         Uri.parse("package:${context.packageName}")
     ).apply {
         flags = Intent.FLAG_ACTIVITY_NEW_TASK
     }
+    val openedDirect = runCatching {
+        context.startActivity(directIntent)
+    }.isSuccess
+
+    if (!openedDirect) {
+        val fallbackIntent = Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.parse("package:${context.packageName}")
+        ).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        }
+        runCatching { context.startActivity(fallbackIntent) }
+    }
+}
+
+private fun openAccessibilitySettings(context: Context) {
+    val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
+        flags = Intent.FLAG_ACTIVITY_NEW_TASK
+    }
     runCatching { context.startActivity(intent) }
 }
+

@@ -8,14 +8,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
 
 private val AnthiDarkColorScheme = darkColorScheme(
-    primary = AnthiEmerald,
+    primary = AnthiDidiOrange,
     onPrimary = AnthiObsidian,
-    primaryContainer = AnthiEmeraldContainer,
-    onPrimaryContainer = AnthiEmerald,
-    secondary = AnthiOrange,
+    primaryContainer = AnthiDidiOrangeContainer,
+    onPrimaryContainer = AnthiDidiOrangeBright,
+    secondary = AnthiEmerald,
     onSecondary = AnthiObsidian,
-    secondaryContainer = AnthiOrangeContainer,
-    onSecondaryContainer = AnthiOrange,
+    secondaryContainer = AnthiEmeraldContainer,
+    onSecondaryContainer = AnthiEmerald,
     tertiary = AnthiCyan,
     onTertiary = AnthiObsidian,
     tertiaryContainer = AnthiCyanContainer,

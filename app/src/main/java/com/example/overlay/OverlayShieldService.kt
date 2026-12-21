@@ -86,6 +86,12 @@ class OverlayShieldService : Service() {
             ACTION_TOGGLE_ACTIVE -> {
                 OverlayStateBus.toggleEngineActive()
             }
+            else -> {
+                if (Settings.canDrawOverlays(this)) {
+                    OverlayStateBus.setOverlayServiceRunning(true)
+                    swapDisplayedView(OverlayStateBus.state.value.isPanelExpanded)
+                }
+            }
         }
         return START_STICKY
     }
@@ -444,14 +450,16 @@ class OverlayShieldService : Service() {
     }
 
     private fun startForegroundSafely(notification: Notification) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(
-                NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-            )
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(
+                    NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                )
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
         }
     }
 
@@ -472,20 +480,25 @@ class OverlayShieldService : Service() {
         private const val TAG_EXPRESS_CHIP = "express_chip"
         private const val TAP_MAX_DURATION_MS = 400L
 
-        private val COLOR_PANEL_BG = Color.parseColor("#EE131B26")
-        private val COLOR_STROKE = Color.parseColor("#FF283548")
-        private val COLOR_MINIMIZE_BG = Color.parseColor("#FF283548")
+        private val COLOR_PANEL_BG = Color.parseColor("#F2171A21")
+        private val COLOR_STROKE = Color.parseColor("#FF2E3442")
+        private val COLOR_MINIMIZE_BG = Color.parseColor("#FF20242E")
         private val COLOR_ACTIVE_GREEN = Color.parseColor("#FF00E676")
-        private val COLOR_PAUSED_ORANGE = Color.parseColor("#FFFF9100")
-        private val COLOR_EXPRESS_CYAN = Color.parseColor("#FF00D4FF")
-        private val COLOR_DARK_TEXT = Color.parseColor("#FF0B1017")
+        private val COLOR_PAUSED_ORANGE = Color.parseColor("#FFFF6B00")
+        private val COLOR_EXPRESS_CYAN = Color.parseColor("#FFFF7A00")
+        private val COLOR_DARK_TEXT = Color.parseColor("#FF0F1115")
 
         fun start(context: Context) {
             val intent = Intent(context, OverlayShieldService::class.java)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(intent)
-            } else {
-                context.startService(intent)
+            val launched = runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    context.startForegroundService(intent)
+                } else {
+                    context.startService(intent)
+                }
+            }.isSuccess
+            if (!launched) {
+                runCatching { context.startService(intent) }
             }
         }
 
@@ -493,7 +506,8 @@ class OverlayShieldService : Service() {
             val intent = Intent(context, OverlayShieldService::class.java).apply {
                 action = ACTION_STOP
             }
-            context.startService(intent)
+            runCatching { context.startService(intent) }
+            OverlayStateBus.setOverlayServiceRunning(false)
         }
     }
 }

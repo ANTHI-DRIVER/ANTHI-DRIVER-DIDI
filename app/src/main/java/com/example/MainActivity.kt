@@ -51,13 +51,15 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.overlay.OverlayStateBus
 import com.example.ui.screens.ControlScreen
 import com.example.ui.screens.DidiAdapterScreen
 import com.example.ui.screens.LoginScreen
 import com.example.ui.screens.RulesScreen
 import com.example.ui.screens.ZonesScreen
+import com.example.ui.screens.isDidiAccessibilityEnabled
+import com.example.ui.theme.AnthiDidiOrange
 import com.example.ui.theme.AnthiDriverTheme
-import com.example.ui.theme.AnthiEmerald
 import com.example.ui.theme.AnthiObsidian
 import com.example.ui.theme.AnthiSlateElevated
 import com.example.ui.theme.AnthiSlateSurface
@@ -76,6 +78,21 @@ class MainActivity : ComponentActivity() {
             AnthiDriverTheme {
                 AnthiDriverApp()
             }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val enabled = isDidiAccessibilityEnabled(this)
+        if (OverlayStateBus.state.value.isAccessibilityConnected != enabled) {
+            OverlayStateBus.updateAccessibilityStatus(
+                connected = enabled,
+                note = if (enabled) {
+                    "Accesibilidad DiDi conectada"
+                } else {
+                    "Accesibilidad DiDi pendiente de activar"
+                }
+            )
         }
     }
 }
@@ -164,9 +181,9 @@ private fun AnthiDriverApp(
                             icon = { Icon(icon, contentDescription = tab.label) },
                             label = { Text(tab.label, style = MaterialTheme.typography.labelSmall) },
                             colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = AnthiEmerald,
-                                selectedTextColor = AnthiEmerald,
-                                indicatorColor = AnthiEmerald.copy(alpha = 0.14f),
+                                selectedIconColor = AnthiDidiOrange,
+                                selectedTextColor = AnthiDidiOrange,
+                                indicatorColor = AnthiDidiOrange.copy(alpha = 0.16f),
                                 unselectedIconColor = AnthiTextSecondary,
                                 unselectedTextColor = AnthiTextSecondary
                             ),

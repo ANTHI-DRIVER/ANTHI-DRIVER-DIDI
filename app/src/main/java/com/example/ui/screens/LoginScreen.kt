@@ -52,12 +52,14 @@ import com.example.license.SharedBackendContract
 import com.example.ui.components.AnthiCard
 import com.example.ui.components.StatusPill
 import com.example.ui.theme.AnthiCrimson
+import com.example.ui.theme.AnthiDidiOrange
+import com.example.ui.theme.AnthiDidiOrangeBright
 import com.example.ui.theme.AnthiEmerald
-import com.example.ui.theme.AnthiGold
 import com.example.ui.theme.AnthiObsidian
 import com.example.ui.theme.AnthiOrange
 import com.example.ui.theme.AnthiSlateElevated
 import com.example.ui.theme.AnthiSlateStroke
+import com.example.ui.theme.AnthiTextPrimary
 import com.example.ui.theme.AnthiTextSecondary
 import com.example.viewmodel.LoginFormState
 
@@ -125,20 +127,35 @@ fun LoginScreen(
                     )
                     Spacer(modifier = Modifier.width(14.dp))
                     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "ANTHI DRIVER",
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = AnthiTextPrimary
+                            )
+                            Text(
+                                text = "•",
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = AnthiDidiOrange
+                            )
+                            Text(
+                                text = "DiDi",
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = AnthiDidiOrangeBright
+                            )
+                        }
                         Text(
-                            text = "ANTHI DRIVER",
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = AnthiGold
-                        )
-                        Text(
-                            text = "DiDi Edition · Andrés + Thiago",
+                            text = "Andrés + Thiago",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = AnthiTextSecondary
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             StatusPill(
                                 label = "com.anthi.driver.didi",
-                                accentColor = AnthiEmerald
+                                accentColor = AnthiDidiOrangeBright
                             )
                         }
                     }
@@ -205,7 +222,7 @@ fun LoginScreen(
                     label = { Text("Código de licencia") },
                     placeholder = { Text("Ej. ANTHI-DIDI-2026") },
                     leadingIcon = {
-                        Icon(Icons.Default.Key, contentDescription = null, tint = AnthiGold)
+                        Icon(Icons.Default.Key, contentDescription = null, tint = AnthiDidiOrangeBright)
                     },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
@@ -225,12 +242,12 @@ fun LoginScreen(
                         Text(
                             text = "+57 ",
                             style = MaterialTheme.typography.labelMedium,
-                            color = AnthiEmerald,
+                            color = AnthiDidiOrangeBright,
                             fontWeight = FontWeight.Bold
                         )
                     },
                     leadingIcon = {
-                        Icon(Icons.Default.PhoneAndroid, contentDescription = null, tint = AnthiEmerald)
+                        Icon(Icons.Default.PhoneAndroid, contentDescription = null, tint = AnthiDidiOrangeBright)
                     },
                     supportingText = {
                         val text = when {
@@ -267,7 +284,7 @@ fun LoginScreen(
                     enabled = !form.isSubmitting,
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = AnthiEmerald,
+                        containerColor = AnthiDidiOrange,
                         contentColor = AnthiObsidian
                     ),
                     modifier = Modifier
@@ -306,10 +323,10 @@ fun LoginScreen(
 
 @Composable
 fun anthiTextFieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedBorderColor = AnthiEmerald,
+    focusedBorderColor = AnthiDidiOrange,
     unfocusedBorderColor = AnthiSlateStroke,
     focusedContainerColor = AnthiSlateElevated,
     unfocusedContainerColor = AnthiSlateElevated,
-    focusedLabelColor = AnthiEmerald,
-    cursorColor = AnthiEmerald
+    focusedLabelColor = AnthiDidiOrangeBright,
+    cursorColor = AnthiDidiOrangeBright
 )
