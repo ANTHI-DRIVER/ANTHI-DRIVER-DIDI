@@ -421,7 +421,7 @@ fun ControlScreen(
             }
         }
 
-        // Card 2: Burbuja flotante (Overlay)
+        // Card 2: Burbuja flotante (Overlay) — ícono directamente clicable, sin botones redundantes cuando el permiso está OK
         AnthiCard(
             borderColor = if (overlayState.isOverlayServiceRunning) {
                 AnthiEmerald.copy(alpha = 0.45f)
@@ -436,104 +436,100 @@ fun ControlScreen(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Layers,
-                        contentDescription = null,
-                        tint = if (overlayState.isOverlayServiceRunning) AnthiEmerald else AnthiDidiOrangeBright,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Column {
+                    val overlayAccent = when {
+                        overlayState.isOverlayServiceRunning -> AnthiEmerald
+                        canDrawOverlay -> AnthiDidiOrangeBright
+                        else -> AnthiGold
+                    }
+                    Surface(
+                        onClick = {
+                            val grantedNow = Settings.canDrawOverlays(context)
+                            canDrawOverlay = grantedNow
+                            if (overlayState.isOverlayServiceRunning) {
+                                OverlayShieldService.stop(context)
+                            } else if (grantedNow) {
+                                OverlayShieldService.start(context)
+                            } else {
+                                openOverlayPermissionSettings(context)
+                            }
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (overlayState.isOverlayServiceRunning) {
+                            AnthiEmerald.copy(alpha = 0.16f)
+                        } else {
+                            AnthiDidiOrangeContainer
+                        },
+                        border = BorderStroke(1.dp, overlayAccent.copy(alpha = 0.6f)),
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("overlay_service_toggle_button")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Default.Layers,
+                                contentDescription = when {
+                                    overlayState.isOverlayServiceRunning -> "Ocultar burbuja flotante"
+                                    canDrawOverlay -> "Mostrar burbuja flotante"
+                                    else -> "Conceder permiso de burbuja flotante"
+                                },
+                                tint = overlayAccent,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             text = "Burbuja flotante",
                             style = MaterialTheme.typography.titleMedium,
                             color = AnthiTextPrimary
                         )
                         Text(
-                            text = "Permiso para mostrar sobre DiDi",
+                            text = when {
+                                overlayState.isOverlayServiceRunning -> "Visible sobre DiDi · toca el ícono para ocultar"
+                                canDrawOverlay -> "Permiso OK · toca el ícono para mostrar"
+                                else -> "Toca el ícono para conceder permiso"
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             color = AnthiTextSecondary
                         )
                     }
                 }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
                 StatusPill(
-                    label = if (canDrawOverlay) "Permiso OK" else "Permiso pendiente",
-                    accentColor = if (canDrawOverlay) AnthiEmerald else AnthiDidiOrangeBright
-                )
-                StatusPill(
-                    label = if (overlayState.isOverlayServiceRunning) "Overlay activo" else "Overlay detenido",
-                    accentColor = if (overlayState.isOverlayServiceRunning) AnthiEmerald else AnthiTextSecondary
+                    label = when {
+                        overlayState.isOverlayServiceRunning -> "ACTIVA"
+                        canDrawOverlay -> "LISTA"
+                        else -> "PERMISO"
+                    },
+                    accentColor = when {
+                        overlayState.isOverlayServiceRunning -> AnthiEmerald
+                        canDrawOverlay -> AnthiDidiOrangeBright
+                        else -> AnthiGold
+                    }
                 )
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
+            if (!canDrawOverlay) {
                 OutlinedButton(
                     onClick = { openOverlayPermissionSettings(context) },
                     shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(
-                        1.dp,
-                        if (canDrawOverlay) AnthiSlateStroke else AnthiDidiOrange.copy(alpha = 0.7f)
-                    ),
+                    border = BorderStroke(1.dp, AnthiDidiOrange.copy(alpha = 0.7f)),
                     colors = ButtonDefaults.outlinedButtonColors(
-                        contentColor = if (canDrawOverlay) AnthiTextPrimary else AnthiDidiOrangeBright
+                        contentColor = AnthiDidiOrangeBright
                     ),
                     modifier = Modifier
-                        .weight(1f)
+                        .fillMaxWidth()
                         .height(48.dp)
                         .testTag("overlay_permission_button")
                 ) {
-                    Text("Permiso", style = MaterialTheme.typography.labelLarge)
-                }
-                Button(
-                    onClick = {
-                        val grantedNow = Settings.canDrawOverlays(context)
-                        canDrawOverlay = grantedNow
-                        if (overlayState.isOverlayServiceRunning) {
-                            OverlayShieldService.stop(context)
-                        } else if (grantedNow) {
-                            OverlayShieldService.start(context)
-                        } else {
-                            openOverlayPermissionSettings(context)
-                        }
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (overlayState.isOverlayServiceRunning) AnthiSlateElevated else AnthiDidiOrange,
-                        contentColor = if (overlayState.isOverlayServiceRunning) AnthiDidiOrangeBright else AnthiObsidian
-                    ),
-                    border = if (overlayState.isOverlayServiceRunning) {
-                        BorderStroke(1.dp, AnthiDidiOrange.copy(alpha = 0.65f))
-                    } else {
-                        null
-                    },
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .testTag("overlay_service_toggle_button")
-                ) {
-                    Icon(Icons.Default.PowerSettingsNew, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = if (overlayState.isOverlayServiceRunning) "Ocultar" else "Mostrar",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Text("Conceder permiso", style = MaterialTheme.typography.labelLarge)
                 }
             }
         }
 
-        // Card 3: Accesibilidad
+        // Card 3: Accesibilidad — ícono directamente clicable, sin botón redundante cuando está conectado
         AnthiCard(
             borderColor = if (isAccessibilityActive) {
                 AnthiEmerald.copy(alpha = 0.45f)
@@ -548,52 +544,72 @@ fun ControlScreen(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.AccessibilityNew,
-                        contentDescription = null,
-                        tint = if (isAccessibilityActive) AnthiEmerald else AnthiDidiOrangeBright,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Column {
+                    val accessAccent = if (isAccessibilityActive) AnthiEmerald else AnthiDidiOrangeBright
+                    Surface(
+                        onClick = { openAccessibilitySettings(context) },
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (isAccessibilityActive) {
+                            AnthiEmerald.copy(alpha = 0.16f)
+                        } else {
+                            AnthiDidiOrangeContainer
+                        },
+                        border = BorderStroke(1.dp, accessAccent.copy(alpha = 0.6f)),
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("accessibility_icon_button")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Default.AccessibilityNew,
+                                contentDescription = "Abrir ajustes de accesibilidad",
+                                tint = accessAccent,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             text = "Accesibilidad",
                             style = MaterialTheme.typography.titleMedium,
                             color = AnthiTextPrimary
                         )
                         Text(
-                            text = "Servicio exclusivo de com.anthi.driver.didi",
+                            text = if (isAccessibilityActive) {
+                                "Conectada · toca el ícono para abrir ajustes"
+                            } else {
+                                "Toca el ícono para activar com.anthi.driver.didi"
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             color = AnthiTextSecondary
                         )
                     }
                 }
                 StatusPill(
-                    label = if (isAccessibilityActive) "CONECTADO" else "PENDIENTE",
+                    label = if (isAccessibilityActive) "OK" else "PENDIENTE",
                     accentColor = if (isAccessibilityActive) AnthiEmerald else AnthiDidiOrangeBright
                 )
             }
-            OutlinedButton(
-                onClick = { openAccessibilitySettings(context) },
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(
-                    1.dp,
-                    if (isAccessibilityActive) AnthiSlateStroke else AnthiDidiOrange.copy(alpha = 0.7f)
-                ),
-                colors = ButtonDefaults.outlinedButtonColors(
-                    contentColor = if (isAccessibilityActive) AnthiTextPrimary else AnthiDidiOrangeBright
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    .testTag("open_accessibility_settings_button")
-            ) {
-                Text(
-                    text = if (isAccessibilityActive) "Administrar accesibilidad" else "Abrir ajustes de accesibilidad",
-                    style = MaterialTheme.typography.labelLarge
-                )
+            if (!isAccessibilityActive) {
+                OutlinedButton(
+                    onClick = { openAccessibilitySettings(context) },
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, AnthiDidiOrange.copy(alpha = 0.7f)),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = AnthiDidiOrangeBright
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("open_accessibility_settings_button")
+                ) {
+                    Text(
+                        text = "Activar en ajustes",
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                }
             }
         }
 

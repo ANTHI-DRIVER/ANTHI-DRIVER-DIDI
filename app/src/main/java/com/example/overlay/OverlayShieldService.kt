@@ -141,7 +141,7 @@ class OverlayShieldService : Service() {
             val icon = ImageView(this@OverlayShieldService).apply {
                 setImageResource(R.drawable.img_anthi_shield)
                 scaleType = ImageView.ScaleType.FIT_CENTER
-                val iconSize = dp(42)
+                val iconSize = dp(48)
                 layoutParams = LinearLayout.LayoutParams(iconSize, iconSize)
                 contentDescription = null
             }
