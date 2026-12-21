@@ -50,12 +50,14 @@ import com.example.ui.components.MonoMetricChip
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.StatusPill
 import com.example.ui.theme.AnthiCrimson
-import com.example.ui.theme.AnthiCyan
+import com.example.ui.theme.AnthiDidiOrange
+import com.example.ui.theme.AnthiDidiOrangeBright
 import com.example.ui.theme.AnthiEmerald
 import com.example.ui.theme.AnthiGold
 import com.example.ui.theme.AnthiObsidian
 import com.example.ui.theme.AnthiSlateElevated
 import com.example.ui.theme.AnthiSlateStroke
+import com.example.ui.theme.AnthiTextPrimary
 import com.example.ui.theme.AnthiTextSecondary
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -84,12 +86,12 @@ fun ZonesScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Text(
-            text = "Zonas Bloqueadas y Prioritarias",
+            text = "Zonas",
             style = MaterialTheme.typography.headlineSmall,
-            color = MaterialTheme.colorScheme.onSurface
+            color = AnthiTextPrimary
         )
         Text(
-            text = "Orden estricto: 1) Descarta zonas bloqueadas. 2) Si coincide con un destino prioritario, relaja el techo de recogida y aplica escalones propios.",
+            text = "Descarta sectores bloqueados y prioriza destinos especiales.",
             style = MaterialTheme.typography.bodySmall,
             color = AnthiTextSecondary
         )
@@ -193,19 +195,19 @@ fun ZonesScreen(
         }
 
         // 2. DESTINOS PRIORITARIOS
-        AnthiCard(borderColor = AnthiCyan.copy(alpha = 0.5f)) {
+        AnthiCard(borderColor = AnthiDidiOrange.copy(alpha = 0.5f)) {
             SectionHeader(
-                title = "2. Destinos prioritarios",
-                subtitle = "Relaja el techo de recogida (ej. 5 km) y aplica escalones de tarifa",
+                title = "Destinos prioritarios",
+                subtitle = "Permite recoger más lejos (ej. aeropuerto) con tarifa mínima propia",
                 icon = Icons.Default.FlightTakeoff,
-                accent = AnthiCyan
+                accent = AnthiDidiOrangeBright
             )
 
             config.priorityZones.forEach { rule ->
                 Surface(
                     shape = RoundedCornerShape(14.dp),
                     color = AnthiSlateElevated,
-                    border = BorderStroke(1.dp, AnthiCyan.copy(alpha = 0.35f)),
+                    border = BorderStroke(1.dp, AnthiDidiOrange.copy(alpha = 0.35f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -217,7 +219,7 @@ fun ZonesScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            StatusPill(label = rule.keyword.uppercase(), accentColor = AnthiCyan)
+                            StatusPill(label = rule.keyword.uppercase(), accentColor = AnthiDidiOrangeBright)
                             IconButton(
                                 onClick = { onRemovePriorityZone(rule.id) }
                             ) {
@@ -234,19 +236,19 @@ fun ZonesScreen(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             MonoMetricChip(
-                                label = "Recogida máx",
+                                label = "Recogida",
                                 value = DistanceNormalizer.formatMeters(rule.relaxedMaxPickupMeters),
-                                accent = AnthiCyan,
+                                accent = AnthiDidiOrangeBright,
                                 modifier = Modifier.weight(1f)
                             )
                             MonoMetricChip(
-                                label = "piso_prioritario",
+                                label = "Piso",
                                 value = DistanceNormalizer.formatCop(rule.priorityFloorCop),
                                 accent = AnthiGold,
                                 modifier = Modifier.weight(1f)
                             )
                             MonoMetricChip(
-                                label = "aceptar_directo",
+                                label = "Directo",
                                 value = DistanceNormalizer.formatCop(rule.directAcceptMinCop),
                                 accent = AnthiEmerald,
                                 modifier = Modifier.weight(1f)
@@ -316,7 +318,7 @@ fun ZonesScreen(
                     }
                 },
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = AnthiCyan,
+                    containerColor = AnthiDidiOrange,
                     contentColor = AnthiObsidian
                 ),
                 shape = RoundedCornerShape(12.dp),
@@ -327,7 +329,7 @@ fun ZonesScreen(
             ) {
                 Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Guardar destino prioritario", style = MaterialTheme.typography.labelLarge)
+                Text("Guardar destino prioritario", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
             }
         }
 

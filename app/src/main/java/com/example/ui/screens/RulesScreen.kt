@@ -37,6 +37,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -51,12 +55,16 @@ import com.example.ui.components.SectionHeader
 import com.example.ui.components.StatusPill
 import com.example.ui.theme.AnthiCrimson
 import com.example.ui.theme.AnthiCyan
+import com.example.ui.theme.AnthiDidiOrange
+import com.example.ui.theme.AnthiDidiOrangeBright
+import com.example.ui.theme.AnthiDidiOrangeContainer
 import com.example.ui.theme.AnthiEmerald
 import com.example.ui.theme.AnthiGold
 import com.example.ui.theme.AnthiObsidian
 import com.example.ui.theme.AnthiOrange
 import com.example.ui.theme.AnthiSlateElevated
 import com.example.ui.theme.AnthiSlateStroke
+import com.example.ui.theme.AnthiTextPrimary
 import com.example.ui.theme.AnthiTextSecondary
 import com.example.viewmodel.SimulatorResultState
 import kotlin.math.roundToInt
@@ -79,28 +87,30 @@ fun RulesScreen(
     onRunSimulation: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var showSimulator by remember { mutableStateOf(false) }
+
     Column(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .imePadding()
             .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(
-            text = "Motor de Reglas y Distancias",
+            text = "Reglas de viaje",
             style = MaterialTheme.typography.headlineSmall,
-            color = MaterialTheme.colorScheme.onSurface
+            color = AnthiTextPrimary
         )
         Text(
-            text = "Separa estrictamente distancia de recogida vs distancia de viaje (normalizado en metros).",
+            text = "Ajusta tus límites de recogida, cortos, paradas y tarifa mínima.",
             style = MaterialTheme.typography.bodySmall,
             color = AnthiTextSecondary
         )
 
         // 0. Filtro de modalidad Solo Express
         AnthiCard(
-            borderColor = if (onlyExpressEnabled) AnthiCyan.copy(alpha = 0.65f) else AnthiSlateStroke
+            borderColor = if (onlyExpressEnabled) AnthiDidiOrange.copy(alpha = 0.65f) else AnthiSlateStroke
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -111,13 +121,13 @@ fun RulesScreen(
                     Text(
                         text = "Solo Express (omitir Pon Tu Precio)",
                         style = MaterialTheme.typography.titleSmall,
-                        color = if (onlyExpressEnabled) AnthiCyan else MaterialTheme.colorScheme.onSurface
+                        color = if (onlyExpressEnabled) AnthiDidiOrangeBright else AnthiTextPrimary
                     )
                     Text(
                         text = if (onlyExpressEnabled) {
-                            "Descarta Pon Tu Precio (SKIP_PON_TU_PRECIO) y evalúa solo Express"
+                            "Omite Pon Tu Precio y evalúa solo Express"
                         } else {
-                            "Evalúa todas las modalidades (Express, Pon Tu Precio, Nuevo)"
+                            "Evalúa todas las modalidades disponibles"
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = AnthiTextSecondary
@@ -129,7 +139,10 @@ fun RulesScreen(
                     onCheckedChange = { onToggleOnlyExpress() },
                     colors = SwitchDefaults.colors(
                         checkedThumbColor = AnthiObsidian,
-                        checkedTrackColor = AnthiCyan
+                        checkedTrackColor = AnthiDidiOrange,
+                        uncheckedThumbColor = AnthiTextSecondary,
+                        uncheckedTrackColor = AnthiObsidian,
+                        uncheckedBorderColor = AnthiSlateStroke
                     ),
                     modifier = Modifier.testTag("only_express_toggle")
                 )
@@ -137,20 +150,20 @@ fun RulesScreen(
         }
 
         // 1. Techo duro de recogida
-        AnthiCard(borderColor = AnthiEmerald.copy(alpha = 0.45f)) {
+        AnthiCard(borderColor = AnthiDidiOrange.copy(alpha = 0.45f)) {
             SectionHeader(
-                title = "Techo duro de recogida",
-                subtitle = "Omite tarjetas cuya recogida supere este límite (excepto destino prioritario)",
+                title = "Límite de recogida",
+                subtitle = "Omite viajes cuya recogida supere este máximo (salvo destino prioritario)",
                 icon = Icons.Default.Straighten,
-                accent = AnthiEmerald
+                accent = AnthiDidiOrangeBright
             )
             LabeledSliderControl(
-                label = "distancia_recogida máx",
+                label = "Recogida máxima",
                 valueText = DistanceNormalizer.formatMeters(config.maxPickupMeters),
                 value = config.maxPickupMeters.toFloat(),
                 range = 500f..4000f,
                 steps = 13,
-                accent = AnthiEmerald,
+                accent = AnthiDidiOrangeBright,
                 onValueChange = { raw ->
                     val snapped = ((raw / 250f).roundToInt() * 250).coerceIn(500, 4000)
                     onUpdateConfig { it.copy(maxPickupMeters = snapped) }
@@ -270,14 +283,57 @@ fun RulesScreen(
             )
         }
 
-        // 5. Interactive Rule Simulator
-        AnthiCard(borderColor = AnthiCyan.copy(alpha = 0.45f)) {
-            SectionHeader(
-                title = "Simulador de Oferta DiDi",
-                subtitle = "Prueba el motor paso a paso antes de calibrar con capturas reales",
-                icon = Icons.Default.Tune,
-                accent = AnthiCyan
-            )
+        // 5. Simulador colapsable (cerrado por defecto para mantener la vista limpia)
+        AnthiCard(
+            borderColor = if (showSimulator) AnthiDidiOrange.copy(alpha = 0.55f) else AnthiSlateStroke
+        ) {
+            Surface(
+                onClick = { showSimulator = !showSimulator },
+                shape = RoundedCornerShape(12.dp),
+                color = if (showSimulator) AnthiDidiOrangeContainer else AnthiSlateElevated,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("toggle_rule_simulator_button")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Tune,
+                            contentDescription = null,
+                            tint = AnthiDidiOrangeBright,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Column {
+                            Text(
+                                text = "Simulador de reglas",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = AnthiTextPrimary
+                            )
+                            Text(
+                                text = if (showSimulator) "Toca para ocultar" else "Opcional · prueba un viaje de ejemplo",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = AnthiTextSecondary
+                            )
+                        }
+                    }
+                    StatusPill(
+                        label = if (showSimulator) "OCULTAR" else "ABRIR",
+                        accentColor = AnthiDidiOrangeBright
+                    )
+                }
+            }
+
+            if (showSimulator) {
 
             // Presets
             Row(
@@ -388,7 +444,7 @@ fun RulesScreen(
             Button(
                 onClick = onRunSimulation,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = AnthiCyan,
+                    containerColor = AnthiDidiOrange,
                     contentColor = AnthiObsidian
                 ),
                 shape = RoundedCornerShape(12.dp),
@@ -399,13 +455,13 @@ fun RulesScreen(
             ) {
                 Icon(Icons.Default.PlayArrow, contentDescription = null)
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Evaluar con Motor de Reglas", style = MaterialTheme.typography.labelLarge)
+                Text("Evaluar viaje", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
             }
 
             simulator.lastDecision?.let { decision ->
                 val badgeColor = when (decision.type) {
                     DecisionType.ACCEPT_DIRECT -> AnthiEmerald
-                    DecisionType.PRIORITIZE_SHORT_TRIP -> AnthiCyan
+                    DecisionType.PRIORITIZE_SHORT_TRIP -> AnthiDidiOrangeBright
                     DecisionType.ALLOW_PRIORITY_TIER -> AnthiGold
                     DecisionType.REQUIRE_HIGH_FARE -> AnthiOrange
                     DecisionType.REJECT -> AnthiCrimson
@@ -446,6 +502,7 @@ fun RulesScreen(
                         }
                     }
                 }
+            }
             }
         }
 
