@@ -131,20 +131,26 @@ private fun DidiOverviewContent(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
-                    text = "DiDi",
+                    text = "Ajustes",
                     style = MaterialTheme.typography.headlineSmall,
                     color = AnthiDidiOrangeBright,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false
                 )
                 Text(
                     text = "•",
                     style = MaterialTheme.typography.headlineSmall,
-                    color = AnthiDidiOrange
+                    color = AnthiDidiOrange,
+                    maxLines = 1,
+                    softWrap = false
                 )
                 Text(
                     text = "Lectura activa",
                     style = MaterialTheme.typography.headlineSmall,
-                    color = AnthiTextPrimary
+                    color = AnthiTextPrimary,
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
             Text(
@@ -206,7 +212,7 @@ private fun DidiOverviewContent(
                         )
                         Text(
                             text = if (accessibilityOk) {
-                                "Listo para leer solicitudes de DiDi"
+                                "Listo para leer solicitudes"
                             } else {
                                 "Pendiente de activar en Control"
                             },
@@ -478,7 +484,7 @@ private fun DidiTechnicalCalibrationContent(
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Volver a DiDi",
+                    contentDescription = "Volver a Ajustes",
                     tint = AnthiDidiOrangeBright
                 )
             }

@@ -32,7 +32,7 @@ enum class MainTab(val label: String) {
     CONTROL("Control"),
     RULES("Reglas"),
     ZONES("Zonas"),
-    DIDI("DiDi")
+    DIDI("Ajustes")
 }
 
 data class LoginFormState(

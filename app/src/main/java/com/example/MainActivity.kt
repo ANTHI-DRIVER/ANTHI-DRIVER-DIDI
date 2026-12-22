@@ -88,9 +88,9 @@ class MainActivity : ComponentActivity() {
             OverlayStateBus.updateAccessibilityStatus(
                 connected = enabled,
                 note = if (enabled) {
-                    "Accesibilidad DiDi conectada"
+                    "Accesibilidad conectada"
                 } else {
-                    "Accesibilidad DiDi pendiente de activar"
+                    "Accesibilidad pendiente de activar"
                 }
             )
         }

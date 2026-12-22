@@ -139,7 +139,7 @@ class OverlayShieldService : Service() {
             contentDescription = getString(R.string.overlay_shield_cd)
             elevation = dp(8).toFloat()
             val icon = ImageView(this@OverlayShieldService).apply {
-                setImageResource(R.drawable.img_anthi_shield)
+                setImageResource(R.drawable.img_anthi_shield_round)
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 val iconSize = dp(48)
                 layoutParams = LinearLayout.LayoutParams(iconSize, iconSize)
@@ -224,7 +224,7 @@ class OverlayShieldService : Service() {
             }
 
             val shieldThumb = ImageView(this@OverlayShieldService).apply {
-                setImageResource(R.drawable.img_anthi_shield)
+                setImageResource(R.drawable.img_anthi_shield_round)
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 layoutParams = LinearLayout.LayoutParams(dp(30), dp(30)).apply {
                     marginEnd = dp(8)

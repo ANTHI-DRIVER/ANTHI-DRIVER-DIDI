@@ -138,9 +138,9 @@ fun ControlScreen(
                 OverlayStateBus.updateAccessibilityStatus(
                     connected = accessibilityEnabled,
                     note = if (accessibilityEnabled) {
-                        "Accesibilidad DiDi conectada"
+                        "Accesibilidad conectada"
                     } else {
-                        "Accesibilidad DiDi pendiente"
+                        "Accesibilidad pendiente"
                     }
                 )
             }
@@ -201,7 +201,7 @@ fun ControlScreen(
                 ) {
                     Image(
                         painter = painterResource(id = R.drawable.img_anthi_shield),
-                        contentDescription = "Escudo ANTHI DRIVER",
+                        contentDescription = "Escudo ANTHI DRIVER 2",
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(2.dp)
@@ -210,29 +210,21 @@ fun ControlScreen(
                 }
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            text = "ANTHI DRIVER",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = AnthiTextPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = "DiDi",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = AnthiDidiOrangeBright,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+                    Text(
+                        text = "ANTHI DRIVER 2",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = AnthiTextPrimary,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
                     Text(
                         text = activeRecord?.phoneE164?.ifBlank { "Sin celular" } ?: "Sesión local",
                         style = MaterialTheme.typography.labelSmall,
                         color = AnthiTextSecondary,
-                        maxLines = 1
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -671,7 +663,9 @@ private fun DirectStatusTile(
                     style = MaterialTheme.typography.labelSmall,
                     color = accent,
                     fontWeight = FontWeight.Bold,
-                    maxLines = 1
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -751,9 +745,9 @@ private fun FloatingShieldPreviewSandbox(
                 contentAlignment = Alignment.Center
             ) {
                 Image(
-                    painter = painterResource(id = R.drawable.img_anthi_shield),
-                    contentDescription = "Escudo compacto ANTHI",
-                    modifier = Modifier.size(44.dp)
+                    painter = painterResource(id = R.drawable.img_anthi_shield_round),
+                    contentDescription = "Escudo compacto ANTHI DRIVER 2",
+                    modifier = Modifier.size(46.dp)
                 )
             }
         } else {
@@ -772,9 +766,9 @@ private fun FloatingShieldPreviewSandbox(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Image(
-                        painter = painterResource(id = R.drawable.img_anthi_shield),
+                        painter = painterResource(id = R.drawable.img_anthi_shield_round),
                         contentDescription = null,
-                        modifier = Modifier.size(28.dp)
+                        modifier = Modifier.size(30.dp)
                     )
                     Button(
                         onClick = onToggleActive,

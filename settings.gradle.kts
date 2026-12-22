@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "ANTHI DRIVER - DiDi"
+rootProject.name = "ANTHI DRIVER 2"
 
 include(":app")

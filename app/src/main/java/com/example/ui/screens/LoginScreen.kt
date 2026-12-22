@@ -96,7 +96,7 @@ fun LoginScreen(
             ) {
                 Image(
                     painter = painterResource(id = R.drawable.img_anthi_hero_banner),
-                    contentDescription = "Cabina nocturna ANTHI DRIVER - DiDi",
+                    contentDescription = "Cabina nocturna ANTHI DRIVER 2",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
                 )
@@ -127,30 +127,19 @@ fun LoginScreen(
                     )
                     Spacer(modifier = Modifier.width(14.dp))
                     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                text = "ANTHI DRIVER",
-                                style = MaterialTheme.typography.headlineMedium,
-                                color = AnthiTextPrimary
-                            )
-                            Text(
-                                text = "•",
-                                style = MaterialTheme.typography.headlineMedium,
-                                color = AnthiDidiOrange
-                            )
-                            Text(
-                                text = "DiDi",
-                                style = MaterialTheme.typography.headlineMedium,
-                                color = AnthiDidiOrangeBright
-                            )
-                        }
+                        Text(
+                            text = "ANTHI DRIVER 2",
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = AnthiTextPrimary,
+                            maxLines = 1,
+                            softWrap = false
+                        )
                         Text(
                             text = "Andrés + Thiago",
                             style = MaterialTheme.typography.bodySmall,
-                            color = AnthiTextSecondary
+                            color = AnthiTextSecondary,
+                            maxLines = 1,
+                            softWrap = false
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             StatusPill(
@@ -220,7 +209,7 @@ fun LoginScreen(
                     value = form.licenseCode,
                     onValueChange = onLicenseCodeChanged,
                     label = { Text("Código de licencia") },
-                    placeholder = { Text("Ej. ANTHI-DIDI-2026") },
+                    placeholder = { Text("Ej. ANTHI-2026") },
                     leadingIcon = {
                         Icon(Icons.Default.Key, contentDescription = null, tint = AnthiDidiOrangeBright)
                     },

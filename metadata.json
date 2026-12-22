@@ -1,6 +1,6 @@
 {
-  "name": "ANTHI DRIVER - DiDi",
-  "description": "Asistente operativo independiente para conductores DiDi con escudo flotante ANTHI, motor de reglas de distancia y tarifas, licencias compartidas y adaptador de accesibilidad aislado.",
+  "name": "ANTHI DRIVER 2",
+  "description": "Asistente operativo independiente con escudo flotante ANTHI DRIVER 2, motor de reglas de distancia y tarifas, licencias compartidas y adaptador de accesibilidad aislado.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

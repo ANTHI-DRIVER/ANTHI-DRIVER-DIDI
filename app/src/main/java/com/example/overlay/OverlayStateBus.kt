@@ -44,7 +44,7 @@ object OverlayStateBus {
             val next = !it.isEngineActive
             it.copy(
                 isEngineActive = next,
-                lastStatusNote = if (next) "ACTIVO — leyendo solicitudes DiDi" else "PAUSADO / OCUPADO"
+                lastStatusNote = if (next) "ACTIVO — leyendo solicitudes" else "PAUSADO / OCUPADO"
             )
         }
     }
@@ -53,7 +53,7 @@ object OverlayStateBus {
         _state.update {
             it.copy(
                 isEngineActive = active,
-                lastStatusNote = if (active) "ACTIVO — leyendo solicitudes DiDi" else "PAUSADO / OCUPADO"
+                lastStatusNote = if (active) "ACTIVO — leyendo solicitudes" else "PAUSADO / OCUPADO"
             )
         }
     }
