@@ -138,5 +138,49 @@ data class DidiCalibrationProfile(
         "varias paradas",
         "destino intermedio",
         "multi-parada"
-    )
+    ),
+
+    // =========================================================================
+    // FAST-PATH AEROPUERTO, DEDUPLICACIÓN, CANDADO Y REFRESCO CON BACKOFF
+    // =========================================================================
+    /** Palabras clave de aeropuerto para coincidencia rápida local previa a IA. */
+    val airportKeywords: Set<String> = setOf(
+        "aeropuerto",
+        "el dorado",
+        "eldorado",
+        "airport",
+        "terminal aerea",
+        "puente aereo",
+        "alcaravan",
+        "el alcaravan"
+    ),
+
+    /** Intervalo base de refresco continuo de la sábana cuando el escudo está ACTIVO. */
+    val refreshBaseIntervalMs: Long = 1800L,
+    /** Límite máximo de espera ante throttling o estados vacíos repetidos. */
+    val refreshMaxBackoffMs: Long = 8000L,
+    /** Factor multiplicador suave de backoff. */
+    val refreshBackoffMultiplier: Double = 1.4,
+
+    /** Intervalo base rápido en modo Solo Aeropuerto (caza rápida). */
+    val airportRefreshBaseIntervalMs: Long = 700L,
+    /** Backoff corto máximo en Solo Aeropuerto ante throttling o pantalla cargando. */
+    val airportRefreshMaxBackoffMs: Long = 2200L,
+    /** Multiplicador de backoff corto para Solo Aeropuerto. */
+    val airportRefreshBackoffMultiplier: Double = 1.35,
+
+    /** Palabras que indican carga transitoria para aplicar backoff corto sin saturar. */
+    val loadingKeywords: Set<String> = setOf(
+        "cargando",
+        "buscando",
+        "actualizando",
+        "conectando"
+    ),
+
+    /** TTL de deduplicación por ID determinístico de oferta. */
+    val dedupeTtlMs: Long = 5000L,
+    /** Cooldown del candado anti-doble-aceptación por oferta. */
+    val acceptLockPerOfferMs: Long = 12000L,
+    /** Cooldown global mínimo entre aceptaciones consecutivas. */
+    val globalAcceptCooldownMs: Long = 1800L
 )

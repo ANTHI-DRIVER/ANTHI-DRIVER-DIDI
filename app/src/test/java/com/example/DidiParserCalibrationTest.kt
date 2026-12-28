@@ -40,6 +40,9 @@ class DidiParserCalibrationTest {
         assertEquals(1400, result.offer.tripDistanceMeters)
         assertEquals(11500, result.offer.fareCop)
         assertEquals(2, result.metadata.acceptActions.size)
+        assertEquals(listOf(13000, 11500), result.offer.availableAcceptAmountsCop)
+        assertEquals(13000, result.offer.maxAvailableAcceptCop)
+        assertTrue(result.offer.id.isNotBlank())
         assertTrue(result.isShortTripCandidate)
     }
 
@@ -92,6 +95,13 @@ class DidiParserCalibrationTest {
         val skipped = parser.parseNodes(ponTuPrecioNodes, onlyExpressEnabled = true)
         assertTrue(skipped is DidiParseResult.IgnoredBannerOrEmpty)
         assertTrue((skipped as DidiParseResult.IgnoredBannerOrEmpty).reason.startsWith("SKIP_PON_TU_PRECIO"))
+
+        val allowedByAirport = parser.parseNodes(
+            ponTuPrecioNodes,
+            onlyExpressEnabled = true,
+            ignoreModalityFilter = true
+        )
+        assertTrue(allowedByAirport is DidiParseResult.ParsedOffer)
 
         val expressNodes = listOf(
             DidiRawNode("Express", topPx = 700, bottomPx = 760),

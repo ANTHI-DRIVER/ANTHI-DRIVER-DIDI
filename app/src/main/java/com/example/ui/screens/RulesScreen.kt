@@ -20,6 +20,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AltRoute
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.FlightTakeoff
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Straighten
@@ -149,24 +150,125 @@ fun RulesScreen(
             }
         }
 
-        // 1. Techo duro de recogida
+        // 1. Modo Solo Aeropuerto (caza rápida sin bloqueo por monto)
+        AnthiCard(
+            borderColor = if (config.onlyAirportModeEnabled) AnthiDidiOrange.copy(alpha = 0.7f) else AnthiSlateStroke
+        ) {
+            SectionHeader(
+                title = "Solo Aeropuerto (caza rápida)",
+                subtitle = "Sin bloqueo por monto · Ref. ${DistanceNormalizer.formatCop(config.airportReferenceFareCop)}",
+                icon = Icons.Default.FlightTakeoff,
+                accent = AnthiDidiOrangeBright
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (config.onlyAirportModeEnabled) {
+                            "Activo · tope ${DistanceNormalizer.formatMeters(config.effectiveAirportPickupCeiling())}"
+                        } else {
+                            "Apagado · usa reglas normales"
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (config.onlyAirportModeEnabled) AnthiDidiOrangeBright else AnthiTextPrimary
+                    )
+                    Text(
+                        text = "Fast-path local antes de IA con candado anti-doble-aceptación",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = AnthiTextSecondary
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Switch(
+                    checked = config.onlyAirportModeEnabled,
+                    onCheckedChange = { checked ->
+                        onUpdateConfig { it.copy(onlyAirportModeEnabled = checked) }
+                    },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = AnthiObsidian,
+                        checkedTrackColor = AnthiDidiOrange,
+                        uncheckedThumbColor = AnthiTextSecondary,
+                        uncheckedTrackColor = AnthiObsidian,
+                        uncheckedBorderColor = AnthiSlateStroke
+                    ),
+                    modifier = Modifier.testTag("rules_only_airport_toggle")
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Extender techo hasta 4 km (opcional)",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = AnthiTextPrimary
+                    )
+                    Text(
+                        text = "Default 3,5 km · nunca supera 4 km",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = AnthiTextSecondary
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Switch(
+                    checked = config.airportExtendedCeiling4kmEnabled,
+                    onCheckedChange = { checked ->
+                        onUpdateConfig { it.copy(airportExtendedCeiling4kmEnabled = checked) }
+                    },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = AnthiObsidian,
+                        checkedTrackColor = AnthiDidiOrangeBright,
+                        uncheckedThumbColor = AnthiTextSecondary,
+                        uncheckedTrackColor = AnthiObsidian,
+                        uncheckedBorderColor = AnthiSlateStroke
+                    ),
+                    modifier = Modifier.testTag("rules_airport_extend_4km_toggle")
+                )
+            }
+        }
+
+        // 2. Techo duro de recogida (fuera de Solo Aeropuerto)
         AnthiCard(borderColor = AnthiDidiOrange.copy(alpha = 0.45f)) {
             SectionHeader(
                 title = "Límite de recogida",
-                subtitle = "Omite viajes cuya recogida supere este máximo (salvo destino prioritario)",
+                subtitle = "Inicio ${DistanceNormalizer.formatMeters(config.initialPickupMeters)} · Corte duro absoluto 2,5 km",
                 icon = Icons.Default.Straighten,
                 accent = AnthiDidiOrangeBright
             )
             LabeledSliderControl(
-                label = "Recogida máxima",
+                label = "Recogida máxima (default 2 km)",
                 valueText = DistanceNormalizer.formatMeters(config.maxPickupMeters),
                 value = config.maxPickupMeters.toFloat(),
-                range = 500f..4000f,
-                steps = 13,
+                range = 500f..2500f,
+                steps = 7,
                 accent = AnthiDidiOrangeBright,
                 onValueChange = { raw ->
-                    val snapped = ((raw / 250f).roundToInt() * 250).coerceIn(500, 4000)
+                    val snapped = ((raw / 250f).roundToInt() * 250).coerceIn(
+                        RuleConfig.MIN_PICKUP_METERS,
+                        RuleConfig.ABSOLUTE_MAX_PICKUP_METERS
+                    )
                     onUpdateConfig { it.copy(maxPickupMeters = snapped) }
+                }
+            )
+            LabeledSliderControl(
+                label = "Barrera X (+1 km, máx 2,5 km)",
+                valueText = if (config.barrierPickupMeters > 0) {
+                    "${DistanceNormalizer.formatMeters(config.barrierPickupMeters)} → tope ${DistanceNormalizer.formatMeters(config.effectiveNormalPickupCeiling())}"
+                } else {
+                    "Sin barrera"
+                },
+                value = config.barrierPickupMeters.toFloat(),
+                range = 0f..2000f,
+                steps = 7,
+                accent = AnthiCyan,
+                onValueChange = { raw ->
+                    val snapped = ((raw / 250f).roundToInt() * 250).coerceIn(0, 2000)
+                    onUpdateConfig { it.copy(barrierPickupMeters = snapped) }
                 }
             )
         }
@@ -270,15 +372,27 @@ fun RulesScreen(
                 }
             )
             LabeledSliderControl(
-                label = "Mínimo por km total",
+                label = "Mínimo por km total (recogida + viaje)",
                 valueText = "${DistanceNormalizer.formatCop(config.minCopPerKm)}/km",
                 value = config.minCopPerKm.toFloat(),
-                range = 1000f..4000f,
+                range = 1500f..4500f,
                 steps = 29,
                 accent = AnthiGold,
                 onValueChange = { raw ->
-                    val snapped = ((raw / 100f).roundToInt() * 100).coerceIn(1000, 4000)
+                    val snapped = ((raw / 100f).roundToInt() * 100).coerceIn(1500, 4500)
                     onUpdateConfig { it.copy(minCopPerKm = snapped) }
+                }
+            )
+            LabeledSliderControl(
+                label = "Margen descarte contraoferta",
+                valueText = "${config.counterOfferDropMarginPercent}% bajo objetivo",
+                value = config.counterOfferDropMarginPercent.toFloat(),
+                range = 15f..20f,
+                steps = 4,
+                accent = AnthiDidiOrangeBright,
+                onValueChange = { raw ->
+                    val snapped = raw.roundToInt().coerceIn(15, 20)
+                    onUpdateConfig { it.copy(counterOfferDropMarginPercent = snapped) }
                 }
             )
         }
@@ -366,7 +480,7 @@ fun RulesScreen(
                 FilterChip(
                     selected = false,
                     onClick = {
-                        onUpdateSimulator("4,2 km", "11,5 km", "32000", 1, "Norte", "Aeropuerto El Dorado")
+                        onUpdateSimulator("3,2 km", "11,5 km", "42000", 1, "Norte", "Aeropuerto El Dorado")
                     },
                     label = { Text("Aeropuerto") }
                 )
@@ -462,6 +576,7 @@ fun RulesScreen(
                 val badgeColor = when (decision.type) {
                     DecisionType.ACCEPT_DIRECT -> AnthiEmerald
                     DecisionType.PRIORITIZE_SHORT_TRIP -> AnthiDidiOrangeBright
+                    DecisionType.COUNTER_OFFER -> AnthiCyan
                     DecisionType.ALLOW_PRIORITY_TIER -> AnthiGold
                     DecisionType.REQUIRE_HIGH_FARE -> AnthiOrange
                     DecisionType.REJECT -> AnthiCrimson

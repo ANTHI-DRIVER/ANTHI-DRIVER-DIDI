@@ -214,6 +214,8 @@ private fun AnthiDriverApp(
                                 adminRecords = uiState.localAdminRecords,
                                 onToggleEngineActive = viewModel::toggleEngineActiveManual,
                                 onToggleOnlyExpress = viewModel::toggleOnlyExpress,
+                                onToggleOnlyAirportMode = viewModel::toggleOnlyAirportMode,
+                                onToggleAirportExtended4km = viewModel::toggleAirportExtended4km,
                                 onSetPanelExpanded = viewModel::setPanelExpandedManual,
                                 onOpenSettings = { viewModel.selectTab(MainTab.DIDI) },
                                 onLogout = viewModel::logout

@@ -5,7 +5,7 @@
     <string name="brand_edition">Edición 2</string>
 
     <string name="accessibility_service_label">ANTHI DRIVER 2</string>
-    <string name="accessibility_service_description">Lector aislado para tarjetas de viaje. Aplica reglas locales de distancia, paradas y zonas prioritarias. No interfiere con la versión inDrive.</string>
+    <string name="accessibility_service_description">Lector aislado para tarjetas de viaje. Aplica reglas locales de distancia, paradas y zonas prioritarias. No interfiere con ANTHI DRIVER.</string>
 
     <string name="overlay_channel_name">Escudo Flotante ANTHI 2</string>
     <string name="overlay_channel_description">Mantiene visible el escudo manual ANTHI DRIVER 2 mientras conduces.</string>

@@ -91,6 +91,10 @@ class MainViewModel @JvmOverloads constructor(
                 if (!_uiState.value.isInitialized) {
                     OverlayStateBus.setOnlyExpressEnabled(persisted.onlyExpressEnabled)
                 }
+                OverlayStateBus.setAirportMode(
+                    enabled = persisted.ruleConfig.onlyAirportModeEnabled,
+                    extended4km = persisted.ruleConfig.airportExtendedCeiling4kmEnabled
+                )
                 val isAdmin = SharedBackendContract.isAdminEmail(persisted.sessionEmail)
                 _uiState.update { current ->
                     val updatedLogin = if (!current.isInitialized) {
@@ -273,10 +277,37 @@ class MainViewModel @JvmOverloads constructor(
         OverlayStateBus.toggleOnlyExpress()
     }
 
+    fun toggleOnlyAirportMode() {
+        updateRuleConfig { it.copy(onlyAirportModeEnabled = !it.onlyAirportModeEnabled) }
+    }
+
+    fun toggleAirportExtended4km() {
+        updateRuleConfig { it.copy(airportExtendedCeiling4kmEnabled = !it.airportExtendedCeiling4kmEnabled) }
+    }
+
     // --- Motor de reglas ---
     fun updateRuleConfig(transform: (RuleConfig) -> RuleConfig) {
-        val next = transform(_uiState.value.ruleConfig)
+        val rawNext = transform(_uiState.value.ruleConfig)
+        val next = rawNext.copy(
+            initialPickupMeters = rawNext.initialPickupMeters.coerceIn(
+                RuleConfig.MIN_PICKUP_METERS,
+                RuleConfig.ABSOLUTE_MAX_PICKUP_METERS
+            ),
+            maxPickupMeters = rawNext.maxPickupMeters.coerceIn(
+                RuleConfig.MIN_PICKUP_METERS,
+                RuleConfig.ABSOLUTE_MAX_PICKUP_METERS
+            ),
+            barrierPickupMeters = rawNext.barrierPickupMeters.coerceIn(
+                0,
+                RuleConfig.ABSOLUTE_MAX_PICKUP_METERS
+            ),
+            counterOfferDropMarginPercent = rawNext.counterOfferDropMarginPercent.coerceIn(15, 20)
+        )
         DidiAccessibilityService.currentRuleConfig = next
+        OverlayStateBus.setAirportMode(
+            enabled = next.onlyAirportModeEnabled,
+            extended4km = next.airportExtendedCeiling4kmEnabled
+        )
         _uiState.update { it.copy(ruleConfig = next) }
         viewModelScope.launch {
             preferencesStore.saveRuleConfig(next)
@@ -310,7 +341,10 @@ class MainViewModel @JvmOverloads constructor(
         val newRule = PriorityZoneRule(
             id = id,
             keyword = clean,
-            relaxedMaxPickupMeters = relaxedPickupMeters.coerceIn(1000, 15000),
+            relaxedMaxPickupMeters = relaxedPickupMeters.coerceIn(
+                RuleConfig.MIN_PICKUP_METERS,
+                RuleConfig.AIRPORT_EXTENDED_MAX_PICKUP_METERS
+            ),
             priorityFloorCop = priorityFloorCop.coerceAtLeast(3000),
             directAcceptMinCop = directAcceptMinCop.coerceAtLeast(priorityFloorCop)
         )
@@ -396,7 +430,8 @@ class MainViewModel @JvmOverloads constructor(
         val lines = rawMultiline.lines().map { it.trim() }.filter { it.isNotEmpty() }
         val result = didiParser.parsePlainTextLines(
             lines = lines,
-            onlyExpressEnabled = _uiState.value.overlayState.onlyExpressEnabled
+            onlyExpressEnabled = _uiState.value.overlayState.onlyExpressEnabled,
+            ignoreModalityFilter = _uiState.value.ruleConfig.onlyAirportModeEnabled
         )
         _uiState.update { it.copy(didiParserPreviewResult = result) }
     }

@@ -268,7 +268,7 @@ private fun DidiOverviewContent(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "Funciona aislado, sin interferir con inDrive.",
+                        text = "Funciona aislado, sin interferir con otras apps.",
                         style = MaterialTheme.typography.labelSmall,
                         color = AnthiTextSecondary
                     )
@@ -495,7 +495,7 @@ private fun DidiTechnicalCalibrationContent(
                     color = AnthiTextPrimary
                 )
                 Text(
-                    text = "Herramientas internas aisladas de inDrive",
+                    text = "Herramientas internas de lectura y calibración",
                     style = MaterialTheme.typography.labelSmall,
                     color = AnthiTextSecondary
                 )

@@ -300,7 +300,7 @@ fun LoginScreen(
 
             // Admin note
             Text(
-                text = "App independiente: no interfiere con la APK de inDrive instalada en el mismo equipo.",
+                text = "App independiente: no interfiere con ANTHI DRIVER instalada en el mismo equipo.",
                 style = MaterialTheme.typography.bodySmall,
                 color = AnthiTextSecondary,
                 modifier = Modifier.padding(horizontal = 4.dp)

@@ -89,7 +89,8 @@ class DidiParser(
 
     fun parseNodes(
         nodes: List<DidiRawNode>,
-        onlyExpressEnabled: Boolean = false
+        onlyExpressEnabled: Boolean = false,
+        ignoreModalityFilter: Boolean = false
     ): DidiParseResult {
         if (nodes.isEmpty()) {
             return DidiParseResult.IgnoredBannerOrEmpty("Sin nodos visibles", emptyList())
@@ -149,7 +150,7 @@ class DidiParser(
 
         // 3. Extraer metadatos específicos de ambas variantes
         val modality = extractModality(safeNodes)
-        if (onlyExpressEnabled && modality == "Pon Tu Precio") {
+        if (!ignoreModalityFilter && onlyExpressEnabled && modality == "Pon Tu Precio") {
             return DidiParseResult.IgnoredBannerOrEmpty(
                 reason = "SKIP_PON_TU_PRECIO: omitida tarjeta Pon Tu Precio (Solo Express activo)",
                 ignoredLines = ignoredLines
@@ -228,14 +229,20 @@ class DidiParser(
             acceptActions = acceptActions
         )
 
+        val acceptAmounts = acceptActions.mapNotNull { it.amountCop }.distinct().sortedDescending()
+        val normalizedDestKey = DistanceNormalizer.normalizeZoneText(destinationZone).take(32)
+        val deterministicOfferId = "${variant.name}_${modality.orEmpty()}_${fareCop}_${pickupMeters}_${tripMeters}_${stopsCount}_$normalizedDestKey"
+
         return DidiParseResult.ParsedOffer(
             offer = TripOffer(
+                id = deterministicOfferId,
                 pickupDistanceMeters = pickupMeters,
                 tripDistanceMeters = tripMeters,
                 fareCop = fareCop,
                 stopsCount = stopsCount,
                 pickupZoneText = pickupZone,
                 destinationText = destinationZone,
+                availableAcceptAmountsCop = acceptAmounts,
                 sourceLabel = "DiDi ${variant.label}${modality?.let { " · $it" }.orEmpty()}"
             ),
             ignoredBannerLines = ignoredLines,
@@ -249,7 +256,8 @@ class DidiParser(
      */
     fun parsePlainTextLines(
         lines: List<String>,
-        onlyExpressEnabled: Boolean = false
+        onlyExpressEnabled: Boolean = false,
+        ignoreModalityFilter: Boolean = false
     ): DidiParseResult {
         val fakeNodes = lines.mapIndexed { idx, line ->
             DidiRawNode(
@@ -259,7 +267,11 @@ class DidiParser(
                 screenHeightPx = 2400
             )
         }
-        return parseNodes(fakeNodes, onlyExpressEnabled = onlyExpressEnabled)
+        return parseNodes(
+            nodes = fakeNodes,
+            onlyExpressEnabled = onlyExpressEnabled,
+            ignoreModalityFilter = ignoreModalityFilter
+        )
     }
 
     private fun extractById(nodes: List<DidiRawNode>, targetId: String): String? {

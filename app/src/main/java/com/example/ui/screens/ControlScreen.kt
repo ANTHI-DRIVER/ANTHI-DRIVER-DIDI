@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CloseFullscreen
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.FlightTakeoff
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.PauseCircle
 import androidx.compose.material.icons.filled.PlayCircle
@@ -112,6 +113,8 @@ fun ControlScreen(
     adminRecords: List<ActivationLicenseRecord>,
     onToggleEngineActive: () -> Unit,
     onToggleOnlyExpress: () -> Unit,
+    onToggleOnlyAirportMode: () -> Unit = {},
+    onToggleAirportExtended4km: () -> Unit = {},
     onSetPanelExpanded: (Boolean) -> Unit,
     onOpenSettings: () -> Unit = {},
     onLogout: () -> Unit,
@@ -429,9 +432,14 @@ fun ControlScreen(
                     .padding(10.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                val displayCeiling = if (ruleConfig.onlyAirportModeEnabled) {
+                    ruleConfig.effectiveAirportPickupCeiling()
+                } else {
+                    ruleConfig.effectiveNormalPickupCeiling()
+                }
                 MonoMetricChip(
-                    label = "Recogida",
-                    value = DistanceNormalizer.formatMeters(ruleConfig.maxPickupMeters),
+                    label = if (ruleConfig.onlyAirportModeEnabled) "Aero máx" else "Recogida",
+                    value = DistanceNormalizer.formatMeters(displayCeiling),
                     accent = AnthiDidiOrangeBright,
                     modifier = Modifier.weight(1f)
                 )
@@ -503,6 +511,100 @@ fun ControlScreen(
                     ),
                     modifier = Modifier.testTag("control_only_express_switch")
                 )
+            }
+        }
+
+        // 5b. Acceso rápido manual: Solo Aeropuerto (caza rápida sin bloqueo por monto)
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = if (ruleConfig.onlyAirportModeEnabled) AnthiDidiOrangeContainer else AnthiSlateSurface,
+            border = BorderStroke(
+                1.dp,
+                if (ruleConfig.onlyAirportModeEnabled) AnthiDidiOrange.copy(alpha = 0.65f) else AnthiSlateStroke
+            ),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.FlightTakeoff,
+                            contentDescription = null,
+                            tint = if (ruleConfig.onlyAirportModeEnabled) AnthiDidiOrangeBright else AnthiTextSecondary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Column {
+                            Text(
+                                text = "Solo Aeropuerto",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = AnthiTextPrimary,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                            Text(
+                                text = "Sin bloqueo por monto · tope ${DistanceNormalizer.formatMeters(ruleConfig.effectiveAirportPickupCeiling())}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = AnthiTextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    Switch(
+                        checked = ruleConfig.onlyAirportModeEnabled,
+                        onCheckedChange = { onToggleOnlyAirportMode() },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = AnthiObsidian,
+                            checkedTrackColor = AnthiDidiOrange,
+                            uncheckedThumbColor = AnthiTextSecondary,
+                            uncheckedTrackColor = AnthiObsidian,
+                            uncheckedBorderColor = AnthiSlateStroke
+                        ),
+                        modifier = Modifier.testTag("control_only_airport_switch")
+                    )
+                }
+
+                AnimatedVisibility(visible = ruleConfig.onlyAirportModeEnabled) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 2.dp, bottom = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Extender techo hasta 4 km (opcional)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = AnthiTextSecondary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Switch(
+                            checked = ruleConfig.airportExtendedCeiling4kmEnabled,
+                            onCheckedChange = { onToggleAirportExtended4km() },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = AnthiObsidian,
+                                checkedTrackColor = AnthiDidiOrangeBright,
+                                uncheckedThumbColor = AnthiTextSecondary,
+                                uncheckedTrackColor = AnthiObsidian,
+                                uncheckedBorderColor = AnthiSlateStroke
+                            ),
+                            modifier = Modifier.testTag("control_airport_extend_4km_switch")
+                        )
+                    }
+                }
             }
         }
 

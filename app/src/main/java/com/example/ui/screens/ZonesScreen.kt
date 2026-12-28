@@ -73,9 +73,9 @@ fun ZonesScreen(
     var blockedInput by remember { mutableStateOf("") }
 
     var priorityKeyword by remember { mutableStateOf("") }
-    var relaxedPickupKm by remember { mutableStateOf("5") }
+    var relaxedPickupKm by remember { mutableStateOf("3.5") }
     var priorityFloorCop by remember { mutableStateOf("22000") }
-    var directMinCop by remember { mutableStateOf("30000") }
+    var directMinCop by remember { mutableStateOf("55000") }
 
     Column(
         modifier = modifier
@@ -309,9 +309,9 @@ fun ZonesScreen(
             }
             Button(
                 onClick = {
-                    val km = relaxedPickupKm.replace(",", ".").toDoubleOrNull() ?: 5.0
+                    val km = (relaxedPickupKm.replace(",", ".").toDoubleOrNull() ?: 3.5).coerceIn(0.5, 4.0)
                     val floor = priorityFloorCop.toIntOrNull() ?: 22000
-                    val direct = directMinCop.toIntOrNull() ?: 30000
+                    val direct = directMinCop.toIntOrNull() ?: 55000
                     if (priorityKeyword.isNotBlank()) {
                         onSavePriorityZone(priorityKeyword, (km * 1000).toInt(), floor, direct)
                         priorityKeyword = ""

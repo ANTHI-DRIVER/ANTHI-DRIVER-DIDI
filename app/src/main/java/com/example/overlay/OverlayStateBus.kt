@@ -18,6 +18,10 @@ data class OverlayRuntimeState(
     val isPanelExpanded: Boolean = false,
     /** true = omitir tarjetas Pon Tu Precio y evaluar solo Express */
     val onlyExpressEnabled: Boolean = false,
+    /** true = caza rápida Solo Aeropuerto sin bloqueo por monto (techo 3,5 km o 4 km opcional) */
+    val onlyAirportModeEnabled: Boolean = false,
+    /** true = extender techo de Solo Aeropuerto hasta 4 km (apagado por defecto) */
+    val airportExtended4kmEnabled: Boolean = false,
     val lastStatusNote: String = "Escudo listo en espera",
     val isForeignScreenDetected: Boolean = false,
     val isAccessibilityConnected: Boolean = false,
@@ -80,6 +84,21 @@ object OverlayStateBus {
 
     fun setOnlyExpressEnabled(enabled: Boolean) {
         _state.update { it.copy(onlyExpressEnabled = enabled) }
+    }
+
+    fun setAirportMode(enabled: Boolean, extended4km: Boolean) {
+        _state.update {
+            it.copy(
+                onlyAirportModeEnabled = enabled,
+                airportExtended4kmEnabled = extended4km,
+                lastStatusNote = if (enabled) {
+                    val cap = if (extended4km) "4 km" else "3,5 km"
+                    "Solo Aeropuerto activo (tope $cap · sin bloqueo monto)"
+                } else {
+                    it.lastStatusNote
+                }
+            )
+        }
     }
 
     fun updateAccessibilityStatus(connected: Boolean, note: String? = null) {
