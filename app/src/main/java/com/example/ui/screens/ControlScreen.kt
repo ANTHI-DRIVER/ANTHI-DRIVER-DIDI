@@ -4,6 +4,8 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.os.PowerManager
 import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -35,6 +37,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AccessibilityNew
 import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.BatteryAlert
+import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CloseFullscreen
 import androidx.compose.material.icons.filled.ExpandLess
@@ -72,6 +76,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -129,14 +134,19 @@ fun ControlScreen(
     var isAccessibilityEnabled by remember {
         mutableStateOf(isDidiAccessibilityEnabled(context))
     }
+    var isBatteryUnrestricted by remember {
+        mutableStateOf(isIgnoringBatteryOptimizations(context))
+    }
     var showPreview by remember { mutableStateOf(false) }
 
     DisposableEffect(lifecycleOwner, context) {
         val refreshStatuses = {
             val overlayGranted = Settings.canDrawOverlays(context)
             val accessibilityEnabled = isDidiAccessibilityEnabled(context)
+            val batteryUnrestricted = isIgnoringBatteryOptimizations(context)
             canDrawOverlay = overlayGranted
             isAccessibilityEnabled = accessibilityEnabled
+            isBatteryUnrestricted = batteryUnrestricted
             if (OverlayStateBus.state.value.isAccessibilityConnected != accessibilityEnabled) {
                 OverlayStateBus.updateAccessibilityStatus(
                     connected = accessibilityEnabled,
@@ -312,10 +322,10 @@ fun ControlScreen(
 
         // 3. Cuadrícula 2x2 principal de toque directo
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            // Fila 1: chips clicables directos de Burbuja y Accesibilidad (sin botones duplicados)
+            // Fila 1: chips clicables directos de Burbuja, Accesibilidad y Batería (paridad visual)
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 DirectStatusTile(
                     title = "Burbuja",
@@ -346,6 +356,17 @@ fun ControlScreen(
                     modifier = Modifier
                         .weight(1f)
                         .testTag("accessibility_icon_button")
+                )
+                DirectStatusTile(
+                    title = "Batería",
+                    statusLabel = if (isBatteryUnrestricted) "Sin restricción" else "Optimizada",
+                    icon = if (isBatteryUnrestricted) Icons.Default.BatteryChargingFull else Icons.Default.BatteryAlert,
+                    isOk = isBatteryUnrestricted,
+                    accent = if (isBatteryUnrestricted) AnthiEmerald else AnthiGold,
+                    onClick = { openBatteryOptimizationSettings(context) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("battery_optimization_chip")
                 )
             }
 
@@ -728,48 +749,50 @@ private fun DirectStatusTile(
         shape = RoundedCornerShape(16.dp),
         color = AnthiSlateSurface,
         border = BorderStroke(1.dp, if (isOk) accent.copy(alpha = 0.45f) else AnthiSlateStroke),
-        modifier = modifier.height(72.dp)
+        modifier = modifier.height(98.dp)
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(horizontal = 6.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Box(
                 modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(10.dp))
                     .background(accent.copy(alpha = 0.14f))
-                    .border(1.dp, accent.copy(alpha = 0.4f), RoundedCornerShape(12.dp)),
+                    .border(1.dp, accent.copy(alpha = 0.4f), RoundedCornerShape(10.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
-                    contentDescription = title,
+                    contentDescription = "$title: $statusLabel",
                     tint = accent,
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(20.dp)
                 )
             }
-            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = AnthiTextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = statusLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = accent,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelMedium,
+                color = AnthiTextPrimary,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = statusLabel,
+                style = MaterialTheme.typography.labelSmall,
+                color = accent,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
@@ -976,4 +999,34 @@ private fun openAccessibilitySettings(context: Context) {
         flags = Intent.FLAG_ACTIVITY_NEW_TASK
     }
     runCatching { context.startActivity(intent) }
+}
+
+internal fun isIgnoringBatteryOptimizations(context: Context): Boolean {
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        val powerManager = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        powerManager?.isIgnoringBatteryOptimizations(context.packageName) == true
+    } else {
+        true
+    }
+}
+
+private fun openBatteryOptimizationSettings(context: Context) {
+    val openedSettings = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        val listIntent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        }
+        runCatching { context.startActivity(listIntent) }.isSuccess
+    } else {
+        false
+    }
+
+    if (!openedSettings) {
+        val fallbackIntent = Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.parse("package:${context.packageName}")
+        ).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        }
+        runCatching { context.startActivity(fallbackIntent) }
+    }
 }
