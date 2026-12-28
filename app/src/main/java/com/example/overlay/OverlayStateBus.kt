@@ -88,6 +88,9 @@ object OverlayStateBus {
 
     fun setAirportMode(enabled: Boolean, extended4km: Boolean) {
         _state.update {
+            if (it.onlyAirportModeEnabled == enabled && it.airportExtended4kmEnabled == extended4km) {
+                return@update it
+            }
             it.copy(
                 onlyAirportModeEnabled = enabled,
                 airportExtended4kmEnabled = extended4km,
@@ -95,7 +98,23 @@ object OverlayStateBus {
                     val cap = if (extended4km) "4 km" else "3,5 km"
                     "Solo Aeropuerto activo (tope $cap · sin bloqueo monto)"
                 } else {
-                    it.lastStatusNote
+                    "Modo normal activo (tope 2 km · $2.500/km)"
+                }
+            )
+        }
+    }
+
+    /** Acción rápida manual: alterna Solo Aeropuerto desde la burbuja sin cerrar ni reiniciar servicios */
+    fun toggleOnlyAirportMode() {
+        _state.update {
+            val next = !it.onlyAirportModeEnabled
+            val cap = if (it.airportExtended4kmEnabled) "4 km" else "3,5 km"
+            it.copy(
+                onlyAirportModeEnabled = next,
+                lastStatusNote = if (next) {
+                    "Solo Aeropuerto activo (tope $cap · sin bloqueo monto)"
+                } else {
+                    "Modo normal activo (tope 2 km · $2.500/km)"
                 }
             )
         }

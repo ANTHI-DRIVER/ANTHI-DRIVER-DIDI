@@ -674,8 +674,10 @@ fun ControlScreen(
                             isActive = overlayState.isEngineActive,
                             isExpanded = overlayState.isPanelExpanded,
                             onlyExpressEnabled = overlayState.onlyExpressEnabled,
+                            onlyAirportModeEnabled = ruleConfig.onlyAirportModeEnabled,
                             onToggleActive = onToggleEngineActive,
                             onToggleOnlyExpress = onToggleOnlyExpress,
+                            onToggleOnlyAirportMode = onToggleOnlyAirportMode,
                             onExpand = { onSetPanelExpanded(true) },
                             onCollapse = { onSetPanelExpanded(false) }
                         )
@@ -802,12 +804,18 @@ private fun FloatingShieldPreviewSandbox(
     isActive: Boolean,
     isExpanded: Boolean,
     onlyExpressEnabled: Boolean,
+    onlyAirportModeEnabled: Boolean,
     onToggleActive: () -> Unit,
     onToggleOnlyExpress: () -> Unit,
+    onToggleOnlyAirportMode: () -> Unit,
     onExpand: () -> Unit,
     onCollapse: () -> Unit
 ) {
-    val ringColor = if (isActive) AnthiDidiOrange else AnthiDidiOrangeBright
+    val ringColor = when {
+        onlyAirportModeEnabled -> AnthiEmerald
+        isActive -> AnthiDidiOrange
+        else -> AnthiDidiOrangeBright
+    }
     val density = LocalDensity.current
 
     BoxWithConstraints(
@@ -886,14 +894,14 @@ private fun FloatingShieldPreviewSandbox(
                 shadowElevation = 6.dp
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Image(
                         painter = painterResource(id = R.drawable.img_anthi_shield_round),
                         contentDescription = null,
-                        modifier = Modifier.size(30.dp)
+                        modifier = Modifier.size(26.dp)
                     )
                     Button(
                         onClick = onToggleActive,
@@ -902,7 +910,7 @@ private fun FloatingShieldPreviewSandbox(
                             contentColor = if (isActive) AnthiObsidian else AnthiDidiOrangeBright
                         ),
                         border = if (!isActive) BorderStroke(1.dp, AnthiDidiOrangeBright) else null,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                         shape = RoundedCornerShape(16.dp),
                         modifier = Modifier
                             .height(48.dp)
@@ -910,8 +918,10 @@ private fun FloatingShieldPreviewSandbox(
                     ) {
                         Text(
                             text = if (isActive) "Activo" else "Activar",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                     Surface(
@@ -931,10 +941,37 @@ private fun FloatingShieldPreviewSandbox(
                             modifier = Modifier.padding(horizontal = 10.dp)
                         ) {
                             Text(
-                                text = "Solo Express",
+                                text = "Express",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = if (onlyExpressEnabled) AnthiObsidian else AnthiTextPrimary
+                                color = if (onlyExpressEnabled) AnthiObsidian else AnthiTextPrimary,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                    Surface(
+                        onClick = onToggleOnlyAirportMode,
+                        shape = CircleShape,
+                        color = if (onlyAirportModeEnabled) AnthiEmerald else AnthiObsidian,
+                        border = BorderStroke(
+                            1.dp,
+                            if (onlyAirportModeEnabled) AnthiEmerald else AnthiSlateStroke
+                        ),
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("preview_bar_airport_toggle")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Default.FlightTakeoff,
+                                contentDescription = if (onlyAirportModeEnabled) {
+                                    "Solo Aeropuerto activo"
+                                } else {
+                                    "Activar Solo Aeropuerto"
+                                },
+                                tint = if (onlyAirportModeEnabled) AnthiObsidian else AnthiTextSecondary,
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                     }

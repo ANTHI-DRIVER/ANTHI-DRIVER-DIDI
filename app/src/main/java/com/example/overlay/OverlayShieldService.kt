@@ -8,6 +8,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
@@ -210,11 +211,11 @@ class OverlayShieldService : Service() {
         }
         compactView = bubbleContainer
 
-        // 2. Barra / panel desplegado (solo control manual: Activar/Pausar + Guardar/Minimizar)
+        // 2. Barra / panel desplegado (control manual: Activar/Pausar + Express + Avión Aeropuerto + Ajustes + Minimizar)
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(8), dp(10), dp(8))
+            setPadding(dp(8), dp(6), dp(8), dp(6))
             elevation = dp(10).toFloat()
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
@@ -226,8 +227,8 @@ class OverlayShieldService : Service() {
             val shieldThumb = ImageView(this@OverlayShieldService).apply {
                 setImageResource(R.drawable.img_anthi_shield_round)
                 scaleType = ImageView.ScaleType.FIT_CENTER
-                layoutParams = LinearLayout.LayoutParams(dp(30), dp(30)).apply {
-                    marginEnd = dp(8)
+                layoutParams = LinearLayout.LayoutParams(dp(26), dp(26)).apply {
+                    marginEnd = dp(6)
                 }
                 contentDescription = getString(R.string.brand_anthi)
             }
@@ -236,14 +237,13 @@ class OverlayShieldService : Service() {
             val toggleBtn = TextView(this@OverlayShieldService).apply {
                 tag = TAG_TOGGLE_BTN
                 setTextColor(COLOR_DARK_TEXT)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
                 paint.isFakeBoldText = true
                 gravity = Gravity.CENTER
-                minimumWidth = dp(96)
+                minimumWidth = dp(68)
                 minimumHeight = dp(48)
-                setPadding(dp(14), dp(8), dp(14), dp(8))
+                setPadding(dp(10), dp(6), dp(10), dp(6))
                 setOnClickListener {
-                    // Acción estrictamente manual: verde = ACTIVO, naranja = PAUSADO
                     OverlayStateBus.toggleEngineActive()
                 }
             }
@@ -251,25 +251,44 @@ class OverlayShieldService : Service() {
 
             val expressChip = TextView(this@OverlayShieldService).apply {
                 tag = TAG_EXPRESS_CHIP
-                text = "Solo Express"
+                text = "Express"
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
                 paint.isFakeBoldText = true
                 gravity = Gravity.CENTER
-                minimumWidth = dp(82)
+                minimumWidth = dp(62)
                 minimumHeight = dp(48)
-                setPadding(dp(10), dp(6), dp(10), dp(6))
+                setPadding(dp(8), dp(6), dp(8), dp(6))
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
                 ).apply {
-                    marginStart = dp(6)
+                    marginStart = dp(4)
                 }
                 setOnClickListener {
-                    // Solo cambia onlyExpressEnabled: NO minimiza la burbuja ni apaga el servicio principal
                     OverlayStateBus.toggleOnlyExpress()
                 }
             }
             addView(expressChip)
+
+            // Botón toggle de avión (Solo Aeropuerto) — área de clic independiente del arrastre de la burbuja
+            val airportBtn = ImageView(this@OverlayShieldService).apply {
+                tag = TAG_AIRPORT_BTN
+                setImageResource(R.drawable.ic_airplane_toggle)
+                scaleType = ImageView.ScaleType.CENTER_INSIDE
+                contentDescription = "Alternar modo Solo Aeropuerto"
+                minimumWidth = dp(48)
+                minimumHeight = dp(48)
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                isClickable = true
+                isFocusable = true
+                layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)).apply {
+                    marginStart = dp(4)
+                }
+                setOnClickListener {
+                    OverlayStateBus.toggleOnlyAirportMode()
+                }
+            }
+            addView(airportBtn)
 
             val settingsBtn = TextView(this@OverlayShieldService).apply {
                 text = "⚙"
@@ -314,7 +333,6 @@ class OverlayShieldService : Service() {
                     setStroke(dp(1), COLOR_STROKE)
                 }
                 setOnClickListener {
-                    // Botón manual para guardar/minimizar el panel al escudito
                     OverlayStateBus.setPanelExpanded(false)
                 }
             }
@@ -327,20 +345,35 @@ class OverlayShieldService : Service() {
         scope.launch {
             OverlayStateBus.state.collectLatest { runtime ->
                 updateNotification(runtime.isEngineActive)
-                applyVisualState(runtime.isEngineActive, runtime.onlyExpressEnabled)
+                applyVisualState(
+                    isActive = runtime.isEngineActive,
+                    onlyExpressEnabled = runtime.onlyExpressEnabled,
+                    onlyAirportModeEnabled = runtime.onlyAirportModeEnabled
+                )
                 swapDisplayedView(runtime.isPanelExpanded)
             }
         }
     }
 
-    private fun applyVisualState(isActive: Boolean, onlyExpressEnabled: Boolean) {
+    private fun applyVisualState(
+        isActive: Boolean,
+        onlyExpressEnabled: Boolean,
+        onlyAirportModeEnabled: Boolean
+    ) {
         val ringColor = if (isActive) COLOR_ACTIVE_ORANGE else COLOR_PAUSED_STROKE
         val toggleBg = if (isActive) COLOR_ACTIVE_ORANGE else COLOR_MINIMIZE_BG
         val toggleTextColor = if (isActive) COLOR_DARK_TEXT else COLOR_HIGHLIGHT_ORANGE
         compactView?.background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             setColor(COLOR_PANEL_BG)
-            setStroke(dp(3), if (isActive) COLOR_ACTIVE_ORANGE else COLOR_HIGHLIGHT_ORANGE)
+            setStroke(
+                dp(3),
+                when {
+                    onlyAirportModeEnabled -> COLOR_AIRPORT_ACTIVE
+                    isActive -> COLOR_ACTIVE_ORANGE
+                    else -> COLOR_HIGHLIGHT_ORANGE
+                }
+            )
         }
 
         val toggleBtn = expandedView?.findViewWithTag<TextView>(TAG_TOGGLE_BTN)
@@ -372,6 +405,28 @@ class OverlayShieldService : Service() {
                 }
             }
         }
+
+        val airportBtn = expandedView?.findViewWithTag<ImageView>(TAG_AIRPORT_BTN)
+        airportBtn?.apply {
+            contentDescription = if (onlyAirportModeEnabled) {
+                "Solo Aeropuerto activo — tocar para volver a modo normal"
+            } else {
+                "Modo normal — tocar para activar Solo Aeropuerto"
+            }
+            imageTintList = ColorStateList.valueOf(
+                if (onlyAirportModeEnabled) COLOR_DARK_TEXT else COLOR_AIRPORT_INACTIVE_ICON
+            )
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                if (onlyAirportModeEnabled) {
+                    setColor(COLOR_AIRPORT_ACTIVE)
+                    setStroke(dp(1), COLOR_AIRPORT_ACTIVE)
+                } else {
+                    setColor(COLOR_MINIMIZE_BG)
+                    setStroke(dp(1), COLOR_STROKE)
+                }
+            }
+        }
     }
 
     private fun swapDisplayedView(expanded: Boolean) {
@@ -385,7 +440,7 @@ class OverlayShieldService : Service() {
         val metrics = resources.displayMetrics
         params.y = savedYPositionPx.coerceIn(dp(40), (metrics.heightPixels - dp(120)).coerceAtLeast(dp(40)))
         params.x = if (expanded) {
-            if (activeEdgeRight) (metrics.widthPixels - dp(364)).coerceAtLeast(dp(8)) else dp(8)
+            if (activeEdgeRight) (metrics.widthPixels - dp(352)).coerceAtLeast(dp(8)) else dp(8)
         } else {
             if (activeEdgeRight) (metrics.widthPixels - dp(66)).coerceAtLeast(dp(8)) else dp(8)
         }
@@ -506,6 +561,7 @@ class OverlayShieldService : Service() {
         private const val NOTIFICATION_ID = 2047
         private const val TAG_TOGGLE_BTN = "toggle_btn"
         private const val TAG_EXPRESS_CHIP = "express_chip"
+        private const val TAG_AIRPORT_BTN = "airport_btn"
         private const val TAP_MAX_DURATION_MS = 400L
 
         private val COLOR_PANEL_BG = Color.parseColor("#F2171A22")
@@ -514,6 +570,8 @@ class OverlayShieldService : Service() {
         private val COLOR_ACTIVE_ORANGE = Color.parseColor("#FFFF6B00")
         private val COLOR_HIGHLIGHT_ORANGE = Color.parseColor("#FFFF8C3B")
         private val COLOR_PAUSED_STROKE = Color.parseColor("#FFFF8C3B")
+        private val COLOR_AIRPORT_ACTIVE = Color.parseColor("#FF10B981")
+        private val COLOR_AIRPORT_INACTIVE_ICON = Color.parseColor("#FF9AA5B8")
         private val COLOR_TEXT_LIGHT = Color.parseColor("#FFF5F7FA")
         private val COLOR_DARK_TEXT = Color.parseColor("#FF0E1015")
 

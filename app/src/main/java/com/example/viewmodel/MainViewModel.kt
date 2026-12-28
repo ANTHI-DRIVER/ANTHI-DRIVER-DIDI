@@ -133,11 +133,29 @@ class MainViewModel @JvmOverloads constructor(
 
         viewModelScope.launch {
             OverlayStateBus.state.collect { overlayRuntime ->
-                val prev = _uiState.value.overlayState.onlyExpressEnabled
-                if (_uiState.value.isInitialized && prev != overlayRuntime.onlyExpressEnabled) {
+                val prevExpress = _uiState.value.overlayState.onlyExpressEnabled
+                if (_uiState.value.isInitialized && prevExpress != overlayRuntime.onlyExpressEnabled) {
                     preferencesStore.saveOnlyExpress(overlayRuntime.onlyExpressEnabled)
                 }
-                _uiState.update { it.copy(overlayState = overlayRuntime) }
+
+                val currentRule = _uiState.value.ruleConfig
+                val airportChangedFromOverlay = _uiState.value.isInitialized &&
+                    currentRule.onlyAirportModeEnabled != overlayRuntime.onlyAirportModeEnabled
+                if (airportChangedFromOverlay) {
+                    val syncedRule = currentRule.copy(
+                        onlyAirportModeEnabled = overlayRuntime.onlyAirportModeEnabled
+                    )
+                    DidiAccessibilityService.currentRuleConfig = syncedRule
+                    _uiState.update {
+                        it.copy(
+                            overlayState = overlayRuntime,
+                            ruleConfig = syncedRule
+                        )
+                    }
+                    preferencesStore.saveRuleConfig(syncedRule)
+                } else {
+                    _uiState.update { it.copy(overlayState = overlayRuntime) }
+                }
             }
         }
     }
