@@ -120,6 +120,7 @@ class OverlayShieldService : Service() {
             WindowManager.LayoutParams.WRAP_CONTENT,
             windowType,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply {
@@ -138,6 +139,8 @@ class OverlayShieldService : Service() {
             val size = dp(58)
             layoutParams = LinearLayout.LayoutParams(size, size)
             contentDescription = getString(R.string.overlay_shield_cd)
+            isFocusable = false
+            isFocusableInTouchMode = false
             elevation = dp(8).toFloat()
             val icon = ImageView(this@OverlayShieldService).apply {
                 setImageResource(R.drawable.img_anthi_shield_round)
@@ -242,6 +245,8 @@ class OverlayShieldService : Service() {
                 gravity = Gravity.CENTER
                 minimumWidth = dp(68)
                 minimumHeight = dp(48)
+                isFocusable = false
+                isFocusableInTouchMode = false
                 setPadding(dp(10), dp(6), dp(10), dp(6))
                 setOnClickListener {
                     OverlayStateBus.toggleEngineActive()
@@ -257,6 +262,8 @@ class OverlayShieldService : Service() {
                 gravity = Gravity.CENTER
                 minimumWidth = dp(62)
                 minimumHeight = dp(48)
+                isFocusable = false
+                isFocusableInTouchMode = false
                 setPadding(dp(8), dp(6), dp(8), dp(6))
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -280,7 +287,8 @@ class OverlayShieldService : Service() {
                 minimumHeight = dp(48)
                 setPadding(dp(12), dp(12), dp(12), dp(12))
                 isClickable = true
-                isFocusable = true
+                isFocusable = false
+                isFocusableInTouchMode = false
                 layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)).apply {
                     marginStart = dp(4)
                 }
@@ -298,6 +306,8 @@ class OverlayShieldService : Service() {
                 gravity = Gravity.CENTER
                 minimumWidth = dp(48)
                 minimumHeight = dp(48)
+                isFocusable = false
+                isFocusableInTouchMode = false
                 layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)).apply {
                     marginStart = dp(4)
                 }
@@ -307,6 +317,14 @@ class OverlayShieldService : Service() {
                     setStroke(dp(1), COLOR_STROKE)
                 }
                 setOnClickListener {
+                    if (OverlayStateBus.state.value.isEngineActive) {
+                        // No traer ANTHI DRIVER 2 al frente mientras el modo escucha esté activo
+                        OverlayStateBus.updateAccessibilityStatus(
+                            connected = OverlayStateBus.state.value.isAccessibilityConnected,
+                            note = "Pausa el escudo para abrir ajustes"
+                        )
+                        return@setOnClickListener
+                    }
                     val launchIntent = Intent(this@OverlayShieldService, MainActivity::class.java).apply {
                         flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
                     }
@@ -324,6 +342,8 @@ class OverlayShieldService : Service() {
                 gravity = Gravity.CENTER
                 minimumWidth = dp(48)
                 minimumHeight = dp(48)
+                isFocusable = false
+                isFocusableInTouchMode = false
                 layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)).apply {
                     marginStart = dp(4)
                 }

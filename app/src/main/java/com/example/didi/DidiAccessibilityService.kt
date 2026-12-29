@@ -19,6 +19,7 @@ import com.example.rules.QuickAirportResult
 import com.example.rules.RuleConfig
 import com.example.rules.RuleEngine
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.random.Random
 
 /**
  * Servicio de accesibilidad AISLADO exclusivo para DiDi Conductor (ANTHI DRIVER 2).
@@ -50,9 +51,12 @@ class DidiAccessibilityService : AccessibilityService() {
     private val isAcceptTapInFlight = AtomicBoolean(false)
     @Volatile
     private var lastAcceptFiredAtMs: Long = 0L
+    @Volatile
+    private var lastDidiForegroundMs: Long = 0L
+    @Volatile
+    private var isLoadingInForeground: Boolean = false
     private val refreshHandler = Handler(Looper.getMainLooper())
     private var currentRefreshDelayMs: Long = calibrationProfile.refreshBaseIntervalMs
-    private var lastBackRecoveryTimestampMs: Long = 0L
     private var isServiceActive: Boolean = false
 
     private val sheetRefreshRunnable = object : Runnable {
@@ -60,18 +64,32 @@ class DidiAccessibilityService : AccessibilityService() {
             if (!isServiceActive) return
             val runtime = OverlayStateBus.state.value
             val isAirportMode = runtime.onlyAirportModeEnabled || currentRuleConfig.onlyAirportModeEnabled
-            val acceptQuietPeriod = (System.currentTimeMillis() - lastAcceptFiredAtMs) < POST_ACCEPT_SCROLL_PAUSE_MS
+            val now = System.currentTimeMillis()
+            val acceptQuietPeriod = (now - lastAcceptFiredAtMs) < POST_ACCEPT_SCROLL_PAUSE_MS
+            val didiRecent = (now - lastDidiForegroundMs) <= FOREGROUND_ACTIVE_WINDOW_MS
+            val activePkg = runCatching { rootInActiveWindow?.packageName?.toString().orEmpty() }.getOrDefault("")
+            val isDidiOnTop = activePkg in calibrationProfile.candidatePackages
+
             if (runtime.isEngineActive) {
-                if (!isScanRunning.get() && !isAcceptTapInFlight.get() && !acceptQuietPeriod) {
+                if (
+                    didiRecent &&
+                    isDidiOnTop &&
+                    !isScanRunning.get() &&
+                    !isAcceptTapInFlight.get() &&
+                    !isLoadingInForeground &&
+                    !acceptQuietPeriod
+                ) {
                     val scrolled = dispatchSafeZoneScroll()
                     if (!scrolled) {
                         bumpRefreshBackoff(isAirportMode)
                     }
                 }
             } else {
+                isLoadingInForeground = false
                 currentRefreshDelayMs = baseRefreshInterval(isAirportMode)
             }
-            refreshHandler.postDelayed(this, currentRefreshDelayMs)
+            val nextDelay = computeJitteredDelayMs(currentRefreshDelayMs)
+            refreshHandler.postDelayed(this, nextDelay)
         }
     }
 
@@ -93,6 +111,7 @@ class DidiAccessibilityService : AccessibilityService() {
         if (pkg.isBlank() || pkg !in calibrationProfile.candidatePackages) {
             return
         }
+        lastDidiForegroundMs = System.currentTimeMillis()
 
         // Respeto estricto al control manual del escudo flotante ANTHI
         val runtime = OverlayStateBus.state.value
@@ -144,7 +163,8 @@ class DidiAccessibilityService : AccessibilityService() {
             scan = scan
         )
 
-        // Backoff corto únicamente si la pantalla está cargando
+        // Backoff corto únicamente si la pantalla está cargando (sin disparar recarga)
+        isLoadingInForeground = scan.isLoading
         if (scan.isLoading) {
             bumpRefreshBackoff(isAirportMode = true)
             val detectMs = elapsedMs(t0Ns)
@@ -212,20 +232,24 @@ class DidiAccessibilityService : AccessibilityService() {
         val screenHeight = resources.displayMetrics.heightPixels.coerceAtLeast(1)
         val rawNodes = mutableListOf<DidiRawNode>()
         collectNodes(root, screenHeight, rawNodes)
+        isLoadingInForeground = rawNodes.any { node ->
+            val norm = DistanceNormalizer.normalizeZoneText(node.text)
+            normalizedLoadingKeywords.any { norm.contains(it) }
+        }
+        if (isLoadingInForeground) {
+            bumpRefreshBackoff(isAirportMode = false)
+            return
+        }
 
         when (val result = parser.parseNodes(rawNodes, onlyExpressEnabled = onlyExpressEnabled)) {
             is DidiParseResult.ForeignScreenDetected -> {
-                val now = System.currentTimeMillis()
                 bumpRefreshBackoff(isAirportMode = false)
+                // No ejecutar GLOBAL_ACTION_BACK automático en escucha para evitar sacar al conductor de la sábana
                 OverlayStateBus.updateDidiTelemetry(
                     packageName = pkg,
                     foreignScreen = true,
-                    note = "Pantalla ajena '${result.triggerKeyword}' — recuperando con Atrás"
+                    note = "Pantalla ajena detectada '${result.triggerKeyword}'"
                 )
-                if (now - lastBackRecoveryTimestampMs >= calibrationProfile.backRecoveryCooldownMs) {
-                    lastBackRecoveryTimestampMs = now
-                    performGlobalAction(GLOBAL_ACTION_BACK)
-                }
             }
             is DidiParseResult.IgnoredBannerOrEmpty -> {
                 val ignoredCount = result.ignoredLines.size
@@ -315,6 +339,23 @@ class DidiAccessibilityService : AccessibilityService() {
         acceptNode: AccessibilityNodeInfo?,
         acceptBounds: Rect?
     ): Boolean {
+        if (acceptBounds != null && !acceptBounds.isEmpty && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            val (tapX, tapY) = computeNaturalTapPoint(
+                left = acceptBounds.left,
+                top = acceptBounds.top,
+                right = acceptBounds.right,
+                bottom = acceptBounds.bottom
+            )
+            val durationMs = Random.nextLong(48L, 92L)
+            val path = Path().apply {
+                moveTo(tapX, tapY)
+            }
+            val stroke = GestureDescription.StrokeDescription(path, 0L, durationMs)
+            val gesture = GestureDescription.Builder().addStroke(stroke).build()
+            if (runCatching { dispatchGesture(gesture, null, null) }.getOrDefault(false)) {
+                return true
+            }
+        }
         if (acceptNode != null) {
             var current: AccessibilityNodeInfo? = acceptNode
             var depth = 0
@@ -325,14 +366,6 @@ class DidiAccessibilityService : AccessibilityService() {
                 current = current.parent
                 depth++
             }
-        }
-        if (acceptBounds != null && !acceptBounds.isEmpty && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            val path = Path().apply {
-                moveTo(acceptBounds.exactCenterX(), acceptBounds.exactCenterY())
-            }
-            val stroke = GestureDescription.StrokeDescription(path, 0L, 45L)
-            val gesture = GestureDescription.Builder().addStroke(stroke).build()
-            return runCatching { dispatchGesture(gesture, null, null) }.getOrDefault(false)
         }
         return false
     }
@@ -396,7 +429,7 @@ class DidiAccessibilityService : AccessibilityService() {
 
     private fun scheduleNextRefresh() {
         refreshHandler.removeCallbacks(sheetRefreshRunnable)
-        refreshHandler.postDelayed(sheetRefreshRunnable, currentRefreshDelayMs)
+        refreshHandler.postDelayed(sheetRefreshRunnable, computeJitteredDelayMs(currentRefreshDelayMs))
     }
 
     private fun stopRefreshLoop() {
@@ -444,15 +477,19 @@ class DidiAccessibilityService : AccessibilityService() {
     fun dispatchSafeZoneScroll(): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return false
         val metrics = resources.displayMetrics
-        val x = metrics.widthPixels * 0.5f
-        val startY = metrics.heightPixels * (calibrationProfile.safeScrollBottomRatio - 0.12f)
-        val endY = metrics.heightPixels * (calibrationProfile.safeScrollTopRatio + 0.08f)
+        val xJitterRatio = 0.44f + (Random.nextFloat() * 0.12f)
+        val x = metrics.widthPixels * xJitterRatio
+        val startOffset = 0.10f + (Random.nextFloat() * 0.04f)
+        val endOffset = 0.07f + (Random.nextFloat() * 0.04f)
+        val startY = metrics.heightPixels * (calibrationProfile.safeScrollBottomRatio - startOffset)
+        val endY = metrics.heightPixels * (calibrationProfile.safeScrollTopRatio + endOffset)
+        val durationMs = Random.nextLong(220L, 310L)
 
         val path = Path().apply {
             moveTo(x, startY)
-            lineTo(x, endY)
+            lineTo(x + (Random.nextFloat() - 0.5f) * 14f, endY)
         }
-        val stroke = GestureDescription.StrokeDescription(path, 0L, 240L)
+        val stroke = GestureDescription.StrokeDescription(path, 0L, durationMs)
         val gesture = GestureDescription.Builder().addStroke(stroke).build()
         return runCatching { dispatchGesture(gesture, null, null) }.getOrDefault(false)
     }
@@ -498,8 +535,49 @@ class DidiAccessibilityService : AccessibilityService() {
         private const val MAX_COLLECTED_NODES = 160
         private const val MAX_AIRPORT_NODES = 72
         private const val POST_ACCEPT_SCROLL_PAUSE_MS = 900L
+        private const val FOREGROUND_ACTIVE_WINDOW_MS = 4000L
 
         @Volatile
         var currentRuleConfig: RuleConfig = RuleConfig()
+
+        /**
+         * Calcula un punto de toque natural con pequeño desplazamiento aleatorio
+         * estrictamente dentro del bounding box válido del botón.
+         */
+        internal fun computeNaturalTapPoint(
+            left: Int,
+            top: Int,
+            right: Int,
+            bottom: Int,
+            random: Random = Random.Default
+        ): Pair<Float, Float> {
+            val width = (right - left).coerceAtLeast(1)
+            val height = (bottom - top).coerceAtLeast(1)
+            val centerX = left + width * 0.5f
+            val centerY = top + height * 0.5f
+            val maxOffsetX = (width * 0.22f)
+            val maxOffsetY = (height * 0.22f)
+            val safeInsetX = minOf(4f, width * 0.10f)
+            val safeInsetY = minOf(4f, height * 0.10f)
+            val rawX = centerX + ((random.nextFloat() * 2f - 1f) * maxOffsetX)
+            val rawY = centerY + ((random.nextFloat() * 2f - 1f) * maxOffsetY)
+            val x = rawX.coerceIn(left + safeInsetX, right - safeInsetX)
+            val y = rawY.coerceIn(top + safeInsetY, bottom - safeInsetY)
+            return x to y
+        }
+
+        /**
+         * Agrega ligera variación aleatoria (jitter) al intervalo de refresco de la sábana.
+         */
+        internal fun computeJitteredDelayMs(
+            baseDelayMs: Long,
+            minFactor: Double = 0.80,
+            maxFactor: Double = 1.25,
+            random: Random = Random.Default
+        ): Long {
+            val safeBase = baseDelayMs.coerceAtLeast(350L)
+            val factor = minFactor + (random.nextDouble() * (maxFactor - minFactor))
+            return (safeBase * factor).toLong().coerceAtLeast(350L)
+        }
     }
 }

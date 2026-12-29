@@ -243,6 +243,28 @@ class AnthiRulesAndParserTest {
     }
 
     @Test
+    fun didiAccessibilityService_naturalTapStaysInsideBoundsAndJitterIsBounded() {
+        val rng = kotlin.random.Random(42)
+        repeat(100) {
+            val (x, y) = com.example.didi.DidiAccessibilityService.computeNaturalTapPoint(
+                left = 100,
+                top = 800,
+                right = 500,
+                bottom = 920,
+                random = rng
+            )
+            assertTrue("x=$x out of bounds", x in 104f..496f)
+            assertTrue("y=$y out of bounds", y in 804f..916f)
+
+            val delay = com.example.didi.DidiAccessibilityService.computeJitteredDelayMs(
+                baseDelayMs = 1000L,
+                random = rng
+            )
+            assertTrue("delay=$delay out of jitter range", delay in 800L..1250L)
+        }
+    }
+
+    @Test
     fun didiParser_filtersTopBannersAndExtractsTripOffer() {
         val nodes = listOf(
             DidiRawNode("Logros: gana bono extra hoy", topPx = 100, bottomPx = 180, screenHeightPx = 2400),
