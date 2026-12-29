@@ -113,7 +113,7 @@ class OverlayShieldService : Service() {
         }
 
         val screenWidth = resources.displayMetrics.widthPixels
-        savedYPositionPx = (resources.displayMetrics.heightPixels * 0.28f).toInt()
+        savedYPositionPx = dp(6)
 
         layoutParams = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -183,7 +183,7 @@ class OverlayShieldService : Service() {
                         val maxX = (metrics.widthPixels - dp(58)).coerceAtLeast(0)
                         val maxY = (metrics.heightPixels - dp(120)).coerceAtLeast(0)
                         params.x = (startParamX + dx.toInt()).coerceIn(0, maxX)
-                        params.y = (startParamY + dy.toInt()).coerceIn(dp(40), maxY)
+                        params.y = (startParamY + dy.toInt()).coerceIn(dp(0), maxY)
                         savedYPositionPx = params.y
                         safeUpdateViewLayout(view, params)
                     }
@@ -367,6 +367,7 @@ class OverlayShieldService : Service() {
                 updateNotification(runtime.isEngineActive)
                 applyVisualState(
                     isActive = runtime.isEngineActive,
+                    isAutoPaused = runtime.isAutoPaused,
                     onlyExpressEnabled = runtime.onlyExpressEnabled,
                     onlyAirportModeEnabled = runtime.onlyAirportModeEnabled
                 )
@@ -377,18 +378,32 @@ class OverlayShieldService : Service() {
 
     private fun applyVisualState(
         isActive: Boolean,
+        isAutoPaused: Boolean,
         onlyExpressEnabled: Boolean,
         onlyAirportModeEnabled: Boolean
     ) {
-        val ringColor = if (isActive) COLOR_ACTIVE_ORANGE else COLOR_PAUSED_STROKE
-        val toggleBg = if (isActive) COLOR_ACTIVE_ORANGE else COLOR_MINIMIZE_BG
-        val toggleTextColor = if (isActive) COLOR_DARK_TEXT else COLOR_HIGHLIGHT_ORANGE
+        val ringColor = when {
+            isAutoPaused -> COLOR_AUTO_PAUSE_AMBER
+            isActive -> COLOR_ACTIVE_ORANGE
+            else -> COLOR_PAUSED_STROKE
+        }
+        val toggleBg = when {
+            isAutoPaused -> COLOR_MINIMIZE_BG
+            isActive -> COLOR_ACTIVE_ORANGE
+            else -> COLOR_MINIMIZE_BG
+        }
+        val toggleTextColor = when {
+            isAutoPaused -> COLOR_AUTO_PAUSE_AMBER
+            isActive -> COLOR_DARK_TEXT
+            else -> COLOR_HIGHLIGHT_ORANGE
+        }
         compactView?.background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             setColor(COLOR_PANEL_BG)
             setStroke(
                 dp(3),
                 when {
+                    isAutoPaused -> COLOR_AUTO_PAUSE_AMBER
                     onlyAirportModeEnabled -> COLOR_AIRPORT_ACTIVE
                     isActive -> COLOR_ACTIVE_ORANGE
                     else -> COLOR_HIGHLIGHT_ORANGE
@@ -398,13 +413,17 @@ class OverlayShieldService : Service() {
 
         val toggleBtn = expandedView?.findViewWithTag<TextView>(TAG_TOGGLE_BTN)
         toggleBtn?.apply {
-            text = if (isActive) "Activo" else "Activar"
+            text = when {
+                isAutoPaused -> "Pausa"
+                isActive -> "Activo"
+                else -> "Activar"
+            }
             setTextColor(toggleTextColor)
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = dp(18).toFloat()
                 setColor(toggleBg)
-                if (!isActive) {
+                if (!isActive || isAutoPaused) {
                     setStroke(dp(1), ringColor)
                 }
             }
@@ -458,7 +477,7 @@ class OverlayShieldService : Service() {
             runCatching { windowManager.removeView(other) }
         }
         val metrics = resources.displayMetrics
-        params.y = savedYPositionPx.coerceIn(dp(40), (metrics.heightPixels - dp(120)).coerceAtLeast(dp(40)))
+        params.y = savedYPositionPx.coerceIn(dp(0), (metrics.heightPixels - dp(120)).coerceAtLeast(dp(0)))
         params.x = if (expanded) {
             if (activeEdgeRight) (metrics.widthPixels - dp(352)).coerceAtLeast(dp(8)) else dp(8)
         } else {
@@ -590,6 +609,7 @@ class OverlayShieldService : Service() {
         private val COLOR_ACTIVE_ORANGE = Color.parseColor("#FFFF6B00")
         private val COLOR_HIGHLIGHT_ORANGE = Color.parseColor("#FFFF8C3B")
         private val COLOR_PAUSED_STROKE = Color.parseColor("#FFFF8C3B")
+        private val COLOR_AUTO_PAUSE_AMBER = Color.parseColor("#FFF59E0B")
         private val COLOR_AIRPORT_ACTIVE = Color.parseColor("#FF10B981")
         private val COLOR_AIRPORT_INACTIVE_ICON = Color.parseColor("#FF9AA5B8")
         private val COLOR_TEXT_LIGHT = Color.parseColor("#FFF5F7FA")

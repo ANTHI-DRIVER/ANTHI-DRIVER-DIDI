@@ -256,12 +256,97 @@ class AnthiRulesAndParserTest {
             assertTrue("x=$x out of bounds", x in 104f..496f)
             assertTrue("y=$y out of bounds", y in 804f..916f)
 
-            val delay = com.example.didi.DidiAccessibilityService.computeJitteredDelayMs(
-                baseDelayMs = 1000L,
+            val normalDelay = com.example.didi.DidiAccessibilityService.computeJitteredDelayMs(
+                baseDelayMs = 2200L,
+                minJitterMs = 1800L,
+                maxJitterMs = 2600L,
                 random = rng
             )
-            assertTrue("delay=$delay out of jitter range", delay in 800L..1250L)
+            assertTrue("normalDelay=$normalDelay out of 1800..2600ms", normalDelay in 1800L..2600L)
+
+            val airportDelay = com.example.didi.DidiAccessibilityService.computeJitteredDelayMs(
+                baseDelayMs = 1800L,
+                minJitterMs = 1800L,
+                maxJitterMs = 2600L,
+                random = rng
+            )
+            assertTrue("airportDelay=$airportDelay out of 1800..2600ms", airportDelay in 1800L..2600L)
+
+            val backoffDelay = com.example.didi.DidiAccessibilityService.computeJitteredDelayMs(
+                baseDelayMs = 4000L,
+                minJitterMs = 1800L,
+                maxJitterMs = 2600L,
+                random = rng
+            )
+            assertTrue("backoffDelay=$backoffDelay out of 3600..4600ms", backoffDelay in 3600L..4600L)
         }
+    }
+
+    @Test
+    fun didiAccessibilityService_isOfferSheetReturnDetectsSheetAndBlocksActiveTrip() {
+        val profile = com.example.didi.DidiCalibrationProfile()
+        val offerNorm = profile.offerSheetKeywords.map { DistanceNormalizer.normalizeZoneText(it) }
+        val activeTripNorm = profile.activeTripKeywords.map { DistanceNormalizer.normalizeZoneText(it) }
+
+        assertTrue(
+            com.example.didi.DidiAccessibilityService.isOfferSheetReturn(
+                texts = listOf("Hay poca demanda en tu zona"),
+                offerKeywordsNorm = offerNorm,
+                activeTripKeywordsNorm = activeTripNorm
+            )
+        )
+        assertTrue(
+            com.example.didi.DidiAccessibilityService.isOfferSheetReturn(
+                texts = listOf("Express", "$ 14.500", "Aceptar"),
+                offerKeywordsNorm = offerNorm,
+                activeTripKeywordsNorm = activeTripNorm
+            )
+        )
+        assertFalse(
+            com.example.didi.DidiAccessibilityService.isOfferSheetReturn(
+                texts = listOf("En camino al pasajero", "Navegar"),
+                offerKeywordsNorm = offerNorm,
+                activeTripKeywordsNorm = activeTripNorm
+            )
+        )
+        assertFalse(
+            com.example.didi.DidiAccessibilityService.isOfferSheetReturn(
+                texts = listOf("Iniciar viaje", "Express"),
+                offerKeywordsNorm = offerNorm,
+                activeTripKeywordsNorm = activeTripNorm
+            )
+        )
+        assertFalse(
+            com.example.didi.DidiAccessibilityService.isOfferSheetReturn(
+                texts = emptyList(),
+                offerKeywordsNorm = offerNorm,
+                activeTripKeywordsNorm = activeTripNorm
+            )
+        )
+    }
+
+    @Test
+    fun overlayStateBus_autoPauseDoesNotOverrideManualPause() {
+        com.example.overlay.OverlayStateBus.setEngineActive(true)
+        com.example.overlay.OverlayStateBus.enterAutoPause("Viaje tomado")
+        assertFalse(com.example.overlay.OverlayStateBus.state.value.isEngineActive)
+        assertTrue(com.example.overlay.OverlayStateBus.state.value.isAutoPaused)
+
+        com.example.overlay.OverlayStateBus.resumeFromAutoPause("Sábana detectada")
+        assertTrue(com.example.overlay.OverlayStateBus.state.value.isEngineActive)
+        assertFalse(com.example.overlay.OverlayStateBus.state.value.isAutoPaused)
+
+        // Pausa manual nunca debe reactivarse automáticamente
+        com.example.overlay.OverlayStateBus.setEngineActive(false)
+        com.example.overlay.OverlayStateBus.resumeFromAutoPause("Sábana detectada")
+        assertFalse(com.example.overlay.OverlayStateBus.state.value.isEngineActive)
+        assertFalse(com.example.overlay.OverlayStateBus.state.value.isAutoPaused)
+
+        // Toggle manual desde auto-pausa limpia bandera y activa
+        com.example.overlay.OverlayStateBus.enterAutoPause("Viaje tomado")
+        com.example.overlay.OverlayStateBus.toggleEngineActive()
+        assertTrue(com.example.overlay.OverlayStateBus.state.value.isEngineActive)
+        assertFalse(com.example.overlay.OverlayStateBus.state.value.isAutoPaused)
     }
 
     @Test

@@ -46,15 +46,28 @@ class DidiAccessibilityService : AccessibilityService() {
         calibrationProfile.loadingKeywords.map { DistanceNormalizer.normalizeZoneText(it) }
     private val normalizedAcceptKeywords: List<String> =
         calibrationProfile.acceptActionKeywords.map { DistanceNormalizer.normalizeZoneText(it) }
+    private val normalizedActiveTripKeywords: List<String> =
+        calibrationProfile.activeTripKeywords.map { DistanceNormalizer.normalizeZoneText(it) }
+    private val normalizedOfferSheetKeywords: List<String> =
+        calibrationProfile.offerSheetKeywords.map { DistanceNormalizer.normalizeZoneText(it) }
 
     private val isScanRunning = AtomicBoolean(false)
     private val isAcceptTapInFlight = AtomicBoolean(false)
     @Volatile
     private var lastAcceptFiredAtMs: Long = 0L
     @Volatile
+    private var lastAutoPausedAtMs: Long = 0L
+    @Volatile
+    private var lastManualTouchAtMs: Long = 0L
+    @Volatile
+    private var lastBotGestureAtMs: Long = 0L
+    @Volatile
+    private var lastReturnCheckAtMs: Long = 0L
+    @Volatile
     private var lastDidiForegroundMs: Long = 0L
     @Volatile
     private var isLoadingInForeground: Boolean = false
+    private var consecutiveOfferSheetReads: Int = 0
     private val refreshHandler = Handler(Looper.getMainLooper())
     private var currentRefreshDelayMs: Long = calibrationProfile.refreshBaseIntervalMs
     private var isServiceActive: Boolean = false
@@ -66,6 +79,7 @@ class DidiAccessibilityService : AccessibilityService() {
             val isAirportMode = runtime.onlyAirportModeEnabled || currentRuleConfig.onlyAirportModeEnabled
             val now = System.currentTimeMillis()
             val acceptQuietPeriod = (now - lastAcceptFiredAtMs) < POST_ACCEPT_SCROLL_PAUSE_MS
+            val manualTouchQuietPeriod = (now - lastManualTouchAtMs) < calibrationProfile.manualTouchPauseMs
             val didiRecent = (now - lastDidiForegroundMs) <= FOREGROUND_ACTIVE_WINDOW_MS
             val activePkg = runCatching { rootInActiveWindow?.packageName?.toString().orEmpty() }.getOrDefault("")
             val isDidiOnTop = activePkg in calibrationProfile.candidatePackages
@@ -77,7 +91,8 @@ class DidiAccessibilityService : AccessibilityService() {
                     !isScanRunning.get() &&
                     !isAcceptTapInFlight.get() &&
                     !isLoadingInForeground &&
-                    !acceptQuietPeriod
+                    !acceptQuietPeriod &&
+                    !manualTouchQuietPeriod
                 ) {
                     val scrolled = dispatchSafeZoneScroll()
                     if (!scrolled) {
@@ -88,7 +103,11 @@ class DidiAccessibilityService : AccessibilityService() {
                 isLoadingInForeground = false
                 currentRefreshDelayMs = baseRefreshInterval(isAirportMode)
             }
-            val nextDelay = computeJitteredDelayMs(currentRefreshDelayMs)
+            val nextDelay = computeJitteredDelayMs(
+                baseDelayMs = currentRefreshDelayMs,
+                minJitterMs = calibrationProfile.refreshMinJitterMs,
+                maxJitterMs = calibrationProfile.refreshMaxJitterMs
+            )
             refreshHandler.postDelayed(this, nextDelay)
         }
     }
@@ -107,15 +126,39 @@ class DidiAccessibilityService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
+        val now = System.currentTimeMillis()
+        val eventType = event.eventType
+
+        // Detección de interacción táctil manual (pausa refresco 2.5 s)
+        if (
+            eventType == AccessibilityEvent.TYPE_TOUCH_INTERACTION_START ||
+            eventType == AccessibilityEvent.TYPE_TOUCH_INTERACTION_END
+        ) {
+            val didiRecent = lastDidiForegroundMs > 0L && (now - lastDidiForegroundMs) <= FOREGROUND_ACTIVE_WINDOW_MS
+            if (didiRecent && (now - lastBotGestureAtMs) > BOT_GESTURE_IGNORE_WINDOW_MS) {
+                lastManualTouchAtMs = now
+            }
+            return
+        }
+
         val pkg = event.packageName?.toString().orEmpty()
         if (pkg.isBlank() || pkg !in calibrationProfile.candidatePackages) {
             return
         }
-        lastDidiForegroundMs = System.currentTimeMillis()
+        lastDidiForegroundMs = now
 
-        // Respeto estricto al control manual del escudo flotante ANTHI
+        if (
+            (eventType == AccessibilityEvent.TYPE_VIEW_CLICKED || eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED) &&
+            (now - lastBotGestureAtMs) > BOT_GESTURE_IGNORE_WINDOW_MS
+        ) {
+            lastManualTouchAtMs = now
+        }
+
         val runtime = OverlayStateBus.state.value
         if (!runtime.isEngineActive) {
+            if (runtime.isAutoPaused) {
+                checkOfferSheetReturn(now)
+            }
             return
         }
 
@@ -220,6 +263,11 @@ class DidiAccessibilityService : AccessibilityService() {
                     foreignScreen = false,
                     note = if (fired) "Aero OK · ${fireMs}ms" else "Aero match (${fireMs}ms) · sin botón"
                 )
+                if (fired) {
+                    lastAutoPausedAtMs = System.currentTimeMillis()
+                    consecutiveOfferSheetReads = 0
+                    OverlayStateBus.enterAutoPause("Viaje tomado · pausa auto (${fireMs}ms)")
+                }
             }
         }
     }
@@ -352,6 +400,7 @@ class DidiAccessibilityService : AccessibilityService() {
             }
             val stroke = GestureDescription.StrokeDescription(path, 0L, durationMs)
             val gesture = GestureDescription.Builder().addStroke(stroke).build()
+            lastBotGestureAtMs = System.currentTimeMillis()
             if (runCatching { dispatchGesture(gesture, null, null) }.getOrDefault(false)) {
                 return true
             }
@@ -360,14 +409,60 @@ class DidiAccessibilityService : AccessibilityService() {
             var current: AccessibilityNodeInfo? = acceptNode
             var depth = 0
             while (current != null && depth < 4) {
-                if (current.isClickable && current.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
-                    return true
+                if (current.isClickable) {
+                    lastBotGestureAtMs = System.currentTimeMillis()
+                    if (current.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                        return true
+                    }
                 }
                 current = current.parent
                 depth++
             }
         }
         return false
+    }
+
+    /**
+     * Lectura pasiva (cero scroll / cero gestos) en auto-pausa para detectar
+     * cuándo el conductor regresó a la sábana/ofertas y reactivar el escaneo.
+     */
+    private fun checkOfferSheetReturn(nowMs: Long) {
+        if ((nowMs - lastAutoPausedAtMs) < calibrationProfile.autoPauseMinHoldMs) return
+        if ((nowMs - lastReturnCheckAtMs) < RETURN_CHECK_INTERVAL_MS) return
+        lastReturnCheckAtMs = nowMs
+
+        val root = rootInActiveWindow ?: return
+        val texts = ArrayList<String>(24)
+        collectReturnCheckTexts(root, texts)
+        if (isOfferSheetReturn(texts, normalizedOfferSheetKeywords, normalizedActiveTripKeywords)) {
+            consecutiveOfferSheetReads++
+            if (consecutiveOfferSheetReads >= REQUIRED_OFFER_SHEET_READS) {
+                consecutiveOfferSheetReads = 0
+                isLoadingInForeground = false
+                OverlayStateBus.resumeFromAutoPause("Sábana detectada — escaneo reactivado")
+                Log.i(TAG, "AUTO_RESUME: retorno confirmado a la sábana")
+            }
+        } else {
+            consecutiveOfferSheetReads = 0
+        }
+    }
+
+    private fun collectReturnCheckTexts(
+        node: AccessibilityNodeInfo?,
+        output: MutableList<String>
+    ) {
+        if (node == null || output.size >= MAX_RETURN_CHECK_NODES) return
+        if (!node.isVisibleToUser) return
+        val text = node.text?.toString()?.trim().orEmpty()
+        val contentDesc = node.contentDescription?.toString()?.trim().orEmpty()
+        val resolved = if (text.isNotEmpty()) text else contentDesc
+        if (resolved.isNotEmpty()) {
+            output.add(resolved)
+        }
+        for (i in 0 until node.childCount) {
+            if (output.size >= MAX_RETURN_CHECK_NODES) return
+            collectReturnCheckTexts(node.getChild(i), output)
+        }
     }
 
     private fun collectAirportActiveCard(
@@ -429,7 +524,12 @@ class DidiAccessibilityService : AccessibilityService() {
 
     private fun scheduleNextRefresh() {
         refreshHandler.removeCallbacks(sheetRefreshRunnable)
-        refreshHandler.postDelayed(sheetRefreshRunnable, computeJitteredDelayMs(currentRefreshDelayMs))
+        val delay = computeJitteredDelayMs(
+            baseDelayMs = currentRefreshDelayMs,
+            minJitterMs = calibrationProfile.refreshMinJitterMs,
+            maxJitterMs = calibrationProfile.refreshMaxJitterMs
+        )
+        refreshHandler.postDelayed(sheetRefreshRunnable, delay)
     }
 
     private fun stopRefreshLoop() {
@@ -491,6 +591,7 @@ class DidiAccessibilityService : AccessibilityService() {
         }
         val stroke = GestureDescription.StrokeDescription(path, 0L, durationMs)
         val gesture = GestureDescription.Builder().addStroke(stroke).build()
+        lastBotGestureAtMs = System.currentTimeMillis()
         return runCatching { dispatchGesture(gesture, null, null) }.getOrDefault(false)
     }
 
@@ -534,8 +635,12 @@ class DidiAccessibilityService : AccessibilityService() {
         private const val TAG = "DidiA11yService"
         private const val MAX_COLLECTED_NODES = 160
         private const val MAX_AIRPORT_NODES = 72
+        private const val MAX_RETURN_CHECK_NODES = 48
         private const val POST_ACCEPT_SCROLL_PAUSE_MS = 900L
         private const val FOREGROUND_ACTIVE_WINDOW_MS = 4000L
+        private const val BOT_GESTURE_IGNORE_WINDOW_MS = 600L
+        private const val RETURN_CHECK_INTERVAL_MS = 1000L
+        private const val REQUIRED_OFFER_SHEET_READS = 2
 
         @Volatile
         var currentRuleConfig: RuleConfig = RuleConfig()
@@ -567,17 +672,41 @@ class DidiAccessibilityService : AccessibilityService() {
         }
 
         /**
-         * Agrega ligera variación aleatoria (jitter) al intervalo de refresco de la sábana.
+         * Agrega variación aleatoria moderada (1800–2600 ms por defecto) al intervalo de refresco.
+         * Si hay backoff por encima del techo, aplica jitter proporcional suave.
          */
         internal fun computeJitteredDelayMs(
             baseDelayMs: Long,
-            minFactor: Double = 0.80,
-            maxFactor: Double = 1.25,
+            minJitterMs: Long = 1800L,
+            maxJitterMs: Long = 2600L,
             random: Random = Random.Default
         ): Long {
-            val safeBase = baseDelayMs.coerceAtLeast(350L)
-            val factor = minFactor + (random.nextDouble() * (maxFactor - minFactor))
-            return (safeBase * factor).toLong().coerceAtLeast(350L)
+            val safeMin = minJitterMs.coerceAtLeast(350L)
+            val safeMax = maxJitterMs.coerceAtLeast(safeMin)
+            return if (baseDelayMs <= safeMax) {
+                random.nextLong(safeMin, safeMax + 1L)
+            } else {
+                val scaledMin = (baseDelayMs * 0.90).toLong().coerceAtLeast(safeMin)
+                val scaledMax = (baseDelayMs * 1.15).toLong().coerceAtLeast(scaledMin)
+                random.nextLong(scaledMin, scaledMax + 1L)
+            }
+        }
+
+        /**
+         * Determina si los textos visibles corresponden a la pantalla de ofertas/sábana
+         * y NO a un viaje en curso (para reactivar de forma segura una auto-pausa).
+         */
+        internal fun isOfferSheetReturn(
+            texts: List<String>,
+            offerKeywordsNorm: List<String>,
+            activeTripKeywordsNorm: List<String>
+        ): Boolean {
+            if (texts.isEmpty()) return false
+            val normalized = texts.map { DistanceNormalizer.normalizeZoneText(it) }
+            if (normalized.any { text -> activeTripKeywordsNorm.any { kw -> text.contains(kw) } }) {
+                return false
+            }
+            return normalized.any { text -> offerKeywordsNorm.any { kw -> text.contains(kw) } }
         }
     }
 }

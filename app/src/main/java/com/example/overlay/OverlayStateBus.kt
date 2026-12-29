@@ -12,8 +12,10 @@ import kotlinx.coroutines.flow.update
  */
 data class OverlayRuntimeState(
     val isOverlayServiceRunning: Boolean = false,
-    /** true = verde (ACTIVO), false = naranja (OCUPADO / PAUSADO) */
+    /** true = verde (ACTIVO), false = ámbar/naranja (PAUSADO) */
     val isEngineActive: Boolean = false,
+    /** true = pausado automáticamente tras aceptar un viaje (se reactiva al volver a la sábana) */
+    val isAutoPaused: Boolean = false,
     /** true = barra/panel desplegado, false = escudito compacto ANTHI */
     val isPanelExpanded: Boolean = false,
     /** true = omitir tarjetas Pon Tu Precio y evaluar solo Express */
@@ -48,6 +50,7 @@ object OverlayStateBus {
             val next = !it.isEngineActive
             it.copy(
                 isEngineActive = next,
+                isAutoPaused = false,
                 lastStatusNote = if (next) "ACTIVO — leyendo solicitudes" else "PAUSADO / OCUPADO"
             )
         }
@@ -57,7 +60,31 @@ object OverlayStateBus {
         _state.update {
             it.copy(
                 isEngineActive = active,
+                isAutoPaused = false,
                 lastStatusNote = if (active) "ACTIVO — leyendo solicitudes" else "PAUSADO / OCUPADO"
+            )
+        }
+    }
+
+    /** Auto-pausa inteligente tras aceptar un viaje (detiene escaneo y refresco hasta volver a ofertas). */
+    fun enterAutoPause(note: String = "Pausa auto — viaje tomado") {
+        _state.update {
+            it.copy(
+                isEngineActive = false,
+                isAutoPaused = true,
+                lastStatusNote = note
+            )
+        }
+    }
+
+    /** Reactiva el escaneo únicamente si estaba en auto-pausa (nunca pisa una pausa manual). */
+    fun resumeFromAutoPause(note: String = "Sábana detectada — escaneo reactivado") {
+        _state.update {
+            if (!it.isAutoPaused) return@update it
+            it.copy(
+                isEngineActive = true,
+                isAutoPaused = false,
+                lastStatusNote = note
             )
         }
     }

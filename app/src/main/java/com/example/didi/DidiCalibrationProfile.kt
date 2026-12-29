@@ -156,18 +156,27 @@ data class DidiCalibrationProfile(
     ),
 
     /** Intervalo base de refresco continuo de la sábana cuando el escudo está ACTIVO. */
-    val refreshBaseIntervalMs: Long = 1800L,
+    val refreshBaseIntervalMs: Long = 2200L,
+    /** Límite inferior de variación aleatoria (jitter) para refresco anti-expulsión. */
+    val refreshMinJitterMs: Long = 1800L,
+    /** Límite superior de variación aleatoria (jitter) para refresco anti-expulsión. */
+    val refreshMaxJitterMs: Long = 2600L,
     /** Límite máximo de espera ante throttling o estados vacíos repetidos. */
     val refreshMaxBackoffMs: Long = 8000L,
     /** Factor multiplicador suave de backoff. */
     val refreshBackoffMultiplier: Double = 1.4,
 
-    /** Intervalo base rápido en modo Solo Aeropuerto (caza rápida). */
-    val airportRefreshBaseIntervalMs: Long = 700L,
+    /** Intervalo base en modo Solo Aeropuerto (con jitter moderado). */
+    val airportRefreshBaseIntervalMs: Long = 1800L,
     /** Backoff corto máximo en Solo Aeropuerto ante throttling o pantalla cargando. */
-    val airportRefreshMaxBackoffMs: Long = 2200L,
+    val airportRefreshMaxBackoffMs: Long = 3200L,
     /** Multiplicador de backoff corto para Solo Aeropuerto. */
-    val airportRefreshBackoffMultiplier: Double = 1.35,
+    val airportRefreshBackoffMultiplier: Double = 1.25,
+
+    /** Pausa de refresco tras detectar toque/scroll manual del conductor (2.5 s). */
+    val manualTouchPauseMs: Long = 2500L,
+    /** Tiempo mínimo en auto-pausa tras aceptar antes de evaluar retorno a la sábana. */
+    val autoPauseMinHoldMs: Long = 3500L,
 
     /** Palabras que indican carga transitoria para aplicar backoff corto sin saturar. */
     val loadingKeywords: Set<String> = setOf(
@@ -175,6 +184,29 @@ data class DidiCalibrationProfile(
         "buscando",
         "actualizando",
         "conectando"
+    ),
+
+    /** Palabras que indican viaje en curso (no reactivar auto-pausa mientras aparezcan). */
+    val activeTripKeywords: Set<String> = setOf(
+        "en camino al pasajero",
+        "llegue al punto",
+        "esperando al pasajero",
+        "iniciar viaje",
+        "finalizar viaje",
+        "terminar viaje",
+        "dirigete a",
+        "navegar"
+    ),
+
+    /** Palabras que confirman que el conductor volvió a la pantalla de ofertas/sábana. */
+    val offerSheetKeywords: Set<String> = setOf(
+        "hay poca demanda en tu zona",
+        "sin solicitudes por ahora",
+        "no hay solicitudes",
+        "buscando solicitudes",
+        "pon tu precio",
+        "express",
+        "aceptar"
     ),
 
     /** TTL de deduplicación por ID determinístico de oferta. */

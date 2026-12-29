@@ -173,7 +173,11 @@ fun ControlScreen(
     val isAccessibilityActive = overlayState.isAccessibilityConnected || isAccessibilityEnabled
     val isOverlayOpen = overlayState.isOverlayServiceRunning
     val activeAccent by animateColorAsState(
-        targetValue = if (overlayState.isEngineActive) AnthiDidiOrange else AnthiTextSecondary,
+        targetValue = when {
+            overlayState.isAutoPaused -> AnthiGold
+            overlayState.isEngineActive -> AnthiDidiOrange
+            else -> AnthiTextSecondary
+        },
         label = "active_accent"
     )
 
@@ -269,7 +273,11 @@ fun ControlScreen(
             color = AnthiSlateSurface,
             border = BorderStroke(
                 1.dp,
-                if (overlayState.isEngineActive) AnthiDidiOrange.copy(alpha = 0.5f) else AnthiSlateStroke
+                when {
+                    overlayState.isAutoPaused -> AnthiGold.copy(alpha = 0.65f)
+                    overlayState.isEngineActive -> AnthiDidiOrange.copy(alpha = 0.5f)
+                    else -> AnthiSlateStroke
+                }
             ),
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -293,9 +301,13 @@ fun ControlScreen(
                     )
                     Column {
                         Text(
-                            text = if (overlayState.isEngineActive) "Escaneo activo" else "Servicio en espera",
+                            text = when {
+                                overlayState.isAutoPaused -> "Pausa auto — viaje tomado"
+                                overlayState.isEngineActive -> "Escaneo activo"
+                                else -> "Servicio en espera"
+                            },
                             style = MaterialTheme.typography.titleSmall,
-                            color = AnthiTextPrimary,
+                            color = if (overlayState.isAutoPaused) AnthiGold else AnthiTextPrimary,
                             maxLines = 1
                         )
                         Text(
@@ -672,6 +684,7 @@ fun ControlScreen(
                     Box(modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp)) {
                         FloatingShieldPreviewSandbox(
                             isActive = overlayState.isEngineActive,
+                            isAutoPaused = overlayState.isAutoPaused,
                             isExpanded = overlayState.isPanelExpanded,
                             onlyExpressEnabled = overlayState.onlyExpressEnabled,
                             onlyAirportModeEnabled = ruleConfig.onlyAirportModeEnabled,
@@ -802,6 +815,7 @@ private fun DirectStatusTile(
 @Composable
 private fun FloatingShieldPreviewSandbox(
     isActive: Boolean,
+    isAutoPaused: Boolean,
     isExpanded: Boolean,
     onlyExpressEnabled: Boolean,
     onlyAirportModeEnabled: Boolean,
@@ -812,6 +826,7 @@ private fun FloatingShieldPreviewSandbox(
     onCollapse: () -> Unit
 ) {
     val ringColor = when {
+        isAutoPaused -> AnthiGold
         onlyAirportModeEnabled -> AnthiEmerald
         isActive -> AnthiDidiOrange
         else -> AnthiDidiOrangeBright
@@ -906,10 +921,22 @@ private fun FloatingShieldPreviewSandbox(
                     Button(
                         onClick = onToggleActive,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = if (isActive) AnthiDidiOrange else AnthiSlateSurface,
-                            contentColor = if (isActive) AnthiObsidian else AnthiDidiOrangeBright
+                            containerColor = when {
+                                isAutoPaused -> AnthiSlateSurface
+                                isActive -> AnthiDidiOrange
+                                else -> AnthiSlateSurface
+                            },
+                            contentColor = when {
+                                isAutoPaused -> AnthiGold
+                                isActive -> AnthiObsidian
+                                else -> AnthiDidiOrangeBright
+                            }
                         ),
-                        border = if (!isActive) BorderStroke(1.dp, AnthiDidiOrangeBright) else null,
+                        border = when {
+                            isAutoPaused -> BorderStroke(1.dp, AnthiGold)
+                            !isActive -> BorderStroke(1.dp, AnthiDidiOrangeBright)
+                            else -> null
+                        },
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                         shape = RoundedCornerShape(16.dp),
                         modifier = Modifier
@@ -917,7 +944,11 @@ private fun FloatingShieldPreviewSandbox(
                             .testTag("preview_bar_toggle_button")
                     ) {
                         Text(
-                            text = if (isActive) "Activo" else "Activar",
+                            text = when {
+                                isAutoPaused -> "Pausa"
+                                isActive -> "Activo"
+                                else -> "Activar"
+                            },
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
