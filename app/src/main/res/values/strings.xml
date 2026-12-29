@@ -12,6 +12,7 @@
     <string name="overlay_notif_title">ANTHI DRIVER 2</string>
     <string name="overlay_notif_active">Escudo ACTIVO</string>
     <string name="overlay_notif_paused">Escudo PAUSADO</string>
+    <string name="overlay_notif_auto_paused">Pausa auto · viaje en curso</string>
     <string name="overlay_toggle_active">Activo</string>
     <string name="overlay_toggle_paused">Activar</string>
     <string name="overlay_minimize_cd">Guardar escudo flotante</string>

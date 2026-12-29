@@ -897,6 +897,24 @@ private fun FloatingShieldPreviewSandbox(
                     contentDescription = "Escudo compacto ANTHI DRIVER 2",
                     modifier = Modifier.size(46.dp)
                 )
+                if (isAutoPaused) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .size(19.dp)
+                            .clip(CircleShape)
+                            .background(AnthiGold)
+                            .border(1.dp, AnthiObsidian, CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.PauseCircle,
+                            contentDescription = "Pausa auto activa",
+                            tint = AnthiObsidian,
+                            modifier = Modifier.size(13.dp)
+                        )
+                    }
+                }
             }
         } else {
             Surface(
@@ -943,6 +961,14 @@ private fun FloatingShieldPreviewSandbox(
                             .height(48.dp)
                             .testTag("preview_bar_toggle_button")
                     ) {
+                        if (isAutoPaused) {
+                            Icon(
+                                imageVector = Icons.Default.PauseCircle,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                        }
                         Text(
                             text = when {
                                 isAutoPaused -> "Pausa"

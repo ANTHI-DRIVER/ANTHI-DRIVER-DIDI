@@ -21,6 +21,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowManager
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -63,7 +64,12 @@ class OverlayShieldService : Service() {
         super.onCreate()
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         createNotificationChannel()
-        startForegroundSafely(buildNotification(OverlayStateBus.state.value.isEngineActive))
+        startForegroundSafely(
+            buildNotification(
+                isActive = OverlayStateBus.state.value.isEngineActive,
+                isAutoPaused = OverlayStateBus.state.value.isAutoPaused
+            )
+        )
 
         if (!Settings.canDrawOverlays(this)) {
             OverlayStateBus.setOverlayServiceRunning(false)
@@ -133,11 +139,10 @@ class OverlayShieldService : Service() {
     private fun buildViews() {
         val touchSlop = ViewConfiguration.get(this).scaledTouchSlop
 
-        // 1. Escudito compacto ANTHI
-        val bubbleContainer = LinearLayout(this).apply {
-            gravity = Gravity.CENTER
+        // 1. Escudito compacto ANTHI con insignia ámbar de pausa cuando hay viaje en curso
+        val bubbleContainer = FrameLayout(this).apply {
             val size = dp(58)
-            layoutParams = LinearLayout.LayoutParams(size, size)
+            layoutParams = FrameLayout.LayoutParams(size, size)
             contentDescription = getString(R.string.overlay_shield_cd)
             isFocusable = false
             isFocusableInTouchMode = false
@@ -146,10 +151,29 @@ class OverlayShieldService : Service() {
                 setImageResource(R.drawable.img_anthi_shield_round)
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 val iconSize = dp(48)
-                layoutParams = LinearLayout.LayoutParams(iconSize, iconSize)
+                layoutParams = FrameLayout.LayoutParams(iconSize, iconSize, Gravity.CENTER)
                 contentDescription = null
             }
             addView(icon)
+
+            val autoPauseBadge = ImageView(this@OverlayShieldService).apply {
+                tag = TAG_AUTO_PAUSE_BADGE
+                setImageResource(R.drawable.ic_pause_amber)
+                scaleType = ImageView.ScaleType.CENTER_INSIDE
+                setPadding(dp(4), dp(4), dp(4), dp(4))
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(COLOR_AUTO_PAUSE_AMBER)
+                    setStroke(dp(1), COLOR_DARK_TEXT)
+                }
+                layoutParams = FrameLayout.LayoutParams(dp(20), dp(20), Gravity.BOTTOM or Gravity.END).apply {
+                    marginEnd = dp(1)
+                    bottomMargin = dp(1)
+                }
+                visibility = View.GONE
+                contentDescription = null
+            }
+            addView(autoPauseBadge)
         }
 
         // Control estricto de gesto: toque corto despliega; arrastre SOLO mueve
@@ -364,7 +388,7 @@ class OverlayShieldService : Service() {
     private fun observeOverlayState() {
         scope.launch {
             OverlayStateBus.state.collectLatest { runtime ->
-                updateNotification(runtime.isEngineActive)
+                updateNotification(runtime.isEngineActive, runtime.isAutoPaused)
                 applyVisualState(
                     isActive = runtime.isEngineActive,
                     isAutoPaused = runtime.isAutoPaused,
@@ -411,6 +435,9 @@ class OverlayShieldService : Service() {
             )
         }
 
+        val autoPauseBadge = compactView?.findViewWithTag<ImageView>(TAG_AUTO_PAUSE_BADGE)
+        autoPauseBadge?.visibility = if (isAutoPaused) View.VISIBLE else View.GONE
+
         val toggleBtn = expandedView?.findViewWithTag<TextView>(TAG_TOGGLE_BTN)
         toggleBtn?.apply {
             text = when {
@@ -419,6 +446,15 @@ class OverlayShieldService : Service() {
                 else -> "Activar"
             }
             setTextColor(toggleTextColor)
+            if (isAutoPaused) {
+                val pauseDrawable = getDrawable(R.drawable.ic_pause_amber)?.mutate()?.apply {
+                    setTint(COLOR_AUTO_PAUSE_AMBER)
+                }
+                compoundDrawablePadding = dp(3)
+                setCompoundDrawablesRelativeWithIntrinsicBounds(pauseDrawable, null, null, null)
+            } else {
+                setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, null, null)
+            }
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = dp(18).toFloat()
@@ -516,7 +552,7 @@ class OverlayShieldService : Service() {
         }
     }
 
-    private fun buildNotification(isActive: Boolean): Notification {
+    private fun buildNotification(isActive: Boolean, isAutoPaused: Boolean): Notification {
         val openIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
@@ -537,10 +573,10 @@ class OverlayShieldService : Service() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
 
-        val statusText = if (isActive) {
-            getString(R.string.overlay_notif_active)
-        } else {
-            getString(R.string.overlay_notif_paused)
+        val statusText = when {
+            isAutoPaused -> getString(R.string.overlay_notif_auto_paused)
+            isActive -> getString(R.string.overlay_notif_active)
+            else -> getString(R.string.overlay_notif_paused)
         }
 
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -559,16 +595,20 @@ class OverlayShieldService : Service() {
             .addAction(
                 Notification.Action.Builder(
                     null,
-                    if (isActive) "Pausar" else "Activar",
+                    when {
+                        isAutoPaused -> "Reanudar"
+                        isActive -> "Pausar"
+                        else -> "Activar"
+                    },
                     togglePending
                 ).build()
             )
             .build()
     }
 
-    private fun updateNotification(isActive: Boolean) {
+    private fun updateNotification(isActive: Boolean, isAutoPaused: Boolean) {
         val manager = getSystemService(NotificationManager::class.java)
-        manager.notify(NOTIFICATION_ID, buildNotification(isActive))
+        manager.notify(NOTIFICATION_ID, buildNotification(isActive, isAutoPaused))
     }
 
     private fun startForegroundSafely(notification: Notification) {
@@ -601,6 +641,7 @@ class OverlayShieldService : Service() {
         private const val TAG_TOGGLE_BTN = "toggle_btn"
         private const val TAG_EXPRESS_CHIP = "express_chip"
         private const val TAG_AIRPORT_BTN = "airport_btn"
+        private const val TAG_AUTO_PAUSE_BADGE = "auto_pause_badge"
         private const val TAP_MAX_DURATION_MS = 400L
 
         private val COLOR_PANEL_BG = Color.parseColor("#F2171A22")
